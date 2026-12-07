@@ -1,0 +1,56 @@
+# Design decisions
+
+One short entry per decision: what was decided, why, and what else was considered.
+
+## D1. Frozen dataclasses and enums for the data models
+
+- **Decision:** Every model in `models.py` is a `@dataclass(frozen=True)`. Fixed value sets
+  (severity labels, the verdict) are `StrEnum`s.
+- **Reason:** Data passes through several layers. Frozen objects cannot be changed on the
+  way, so a bug in one layer cannot silently corrupt data another layer relies on. Enums
+  turn a misspelled `"NOT READY"` into an error at the point it is written, and `StrEnum`
+  values still serialise to plain strings in JSON.
+- **Alternative considered:** Plain dicts (no type checking, typos go unnoticed) or Pydantic
+  models (validation we do not need, plus an extra dependency).
+
+## D2. Parsers skip malformed lines and report warnings
+
+- **Decision:** A parser skips a line it cannot read and records a warning with the line
+  number. Parsers return `ParseResult(components, warnings)`. Only a file that is broken as a
+  whole (invalid JSON, unsupported lockfile version) raises `ParseError`.
+- **Reason:** One bad line should not stop a whole scan. The report can still list the
+  warnings, so nothing is hidden from the user.
+- **Alternative considered:** Raise an error on the first bad line. Simpler, but a single
+  unusual line would block the scan of every other dependency.
+
+## D3. `sbom.py` is pure, with the serial number and timestamp passed in
+
+- **Decision:** `build_sbom()` takes the serial number (UUID) and timestamp as arguments and
+  returns a dict. It does not generate random values, read the clock or write files.
+- **Reason:** The same input always gives the same output, so tests can compare exact
+  results. Writing the file is the job of a higher layer, which keeps the layering rules in
+  the project specification (section 5).
+- **Alternative considered:** Generate the UUID and timestamp inside the function. Then tests
+  would need mocking or would have to ignore those fields.
+
+## D4. The official CycloneDX 1.5 schemas are committed to the repository
+
+- **Decision:** `bom-1.5.schema.json` and the two schemas it references
+  (`spdx.schema.json`, `jsf-0.82.schema.json`) are downloaded once from the CycloneDX
+  specification repository and stored in `tests/fixtures/schemas/`.
+- **Reason:** Tests validate every generated SBOM against the official schema without any
+  network access, and the schema version is fixed so results do not change over time.
+- **Alternative considered:** Fetch the schema during tests (breaks the no-network rule and
+  fails offline), or write our own partial checks (weaker than the official schema).
+
+## D5. The `packaging` library parses `requirements.txt` lines
+
+- **Decision:** Each requirement line is parsed with `packaging.requirements.Requirement`.
+  Names are normalised with `packaging.utils.canonicalize_name`. An `InvalidRequirement`
+  error marks the line as malformed (see D2).
+- **Reason:** `packaging` is the reference implementation of the Python requirement format
+  (PEP 508), maintained by the Python Packaging Authority. It already handles extras,
+  environment markers and version specifiers correctly, which a hand-written regex would
+  get wrong in edge cases.
+- **Alternative considered:** A custom regex. No extra dependency, but more code to test and
+  explain, and less reliable.
