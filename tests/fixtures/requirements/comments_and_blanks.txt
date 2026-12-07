@@ -1,0 +1,8 @@
+# Web framework
+
+flask==3.0.0    # pinned for the API
+
+   
+# Utilities
+python-dateutil==2.8.2
+#commented-out==1.0.0

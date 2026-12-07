@@ -1,0 +1,4 @@
+requests==2.31.0
+this is not a requirement
+==1.0.0
+flask==3.0.0

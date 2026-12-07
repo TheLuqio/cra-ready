@@ -64,3 +64,23 @@ One short entry per decision: what was decided, why, and what else was considere
   beside it; a computed one cannot. Both parsers and the SBOM get the same format for free.
 - **Alternative considered:** A `purl` field filled in by each parser, as first sketched in
   the specification. That duplicates the formatting logic and allows inconsistent data.
+
+## D7. Only an exact, single version counts as pinned
+
+- **Decision:** A `requirements.txt` line is pinned only if it has exactly one specifier and
+  that specifier is `==` or `===` without a wildcard. `==1.*`, `>=2.0` and `>=2,<3` are all
+  unpinned (`version=None`).
+- **Reason:** Vulnerability lookups need one exact version. Any range could install many
+  versions, so the tool cannot say which one is in use and reports it as unpinned instead.
+- **Alternative considered:** Check the lowest version a range allows. That guesses at what
+  is installed and could report vulnerabilities in a version nobody uses.
+
+## D8. `-r` and `-e` lines are reported, not followed
+
+- **Decision:** `-r`/`--requirement` and `-e`/`--editable` lines, and direct URL
+  requirements, produce a warning and are not parsed further. Other pip options such as
+  `--index-url` and `--hash` are ignored silently.
+- **Reason:** Parsers are pure and do not read other files (see the layering rules in the
+  specification). The warning makes sure the user knows some dependencies were not checked.
+- **Alternative considered:** Open the referenced file and parse it recursively. Useful, but
+  it means file access inside the parser; listed as future work.

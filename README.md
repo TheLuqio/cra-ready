@@ -16,6 +16,7 @@ Work in progress (Day 1 of 4). Done so far:
 
 - Project setup (`pyproject.toml`, src layout)
 - Data models (`src/craready/models.py`)
+- `requirements.txt` parser (`src/craready/parsers/requirements_txt.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 
@@ -47,3 +48,9 @@ The tests never use the network. Sample dependency files and recorded data live 
 ```bash
 ruff check . && ruff format --check .
 ```
+
+## Future work
+
+Ideas outside the current scope (see also section 3 of the specification):
+
+- Follow `-r` / `--requirement` includes in `requirements.txt` (see decision D8).

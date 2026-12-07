@@ -1,0 +1,6 @@
+requests
+flask>=2.0
+numpy==1.*
+pandas>=2.0,<3.0
+six~=1.16
+attrs==23.1.0

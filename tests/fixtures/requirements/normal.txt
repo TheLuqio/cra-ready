@@ -1,0 +1,4 @@
+requests==2.31.0
+Django==4.2.7
+urllib3==1.26.18
+Jinja2==3.1.2
