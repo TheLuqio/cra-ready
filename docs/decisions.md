@@ -38,9 +38,13 @@ One short entry per decision: what was decided, why, and what else was considere
 
 - **Decision:** `bom-1.5.schema.json` and the two schemas it references
   (`spdx.schema.json`, `jsf-0.82.schema.json`) are downloaded once from the CycloneDX
-  specification repository and stored in `tests/fixtures/schemas/`.
+  specification repository at tag `1.5` (commit `c320fc0`) and stored unmodified in
+  `tests/fixtures/schemas/`, with the Apache 2.0 licence and SHA-256 checksums in a README.
 - **Reason:** Tests validate every generated SBOM against the official schema without any
   network access, and the schema version is fixed so results do not change over time.
+- **Limitation:** `jsonschema` checks the `date-time` and `uri` formats only if extra
+  packages are installed, so those two formats are not checked. The SBOM timestamp format
+  is covered by its own exact-output test instead.
 - **Alternative considered:** Fetch the schema during tests (breaks the no-network rule and
   fails offline), or write our own partial checks (weaker than the official schema).
 
@@ -100,3 +104,16 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** Read the older `dependencies` section as well, which would
   add lockfile v1 support. v1 is only written by npm 6 and older, so it is rejected with a
   message asking the user to regenerate the lockfile.
+
+## D10. What goes into the SBOM
+
+- **Decision:** Each component becomes a CycloneDX `library` with `bom-ref` set to its purl.
+  A scoped npm name is split into `group` and `name` (`@babel` and `core`). An unpinned
+  component has no `version` field and a purl without a version. Repeated purls appear
+  once. The SBOM lists components only, without the `dependencies` graph.
+- **Reason:** The purl is already unique per package and version, so it makes a stable
+  `bom-ref`. Splitting the scope follows the CycloneDX convention used by the official npm
+  tooling. Leaving out an unknown version is more honest than inventing one, and the schema
+  allows it. The component list is what check C1 needs.
+- **Alternative considered:** Also write the `dependencies` graph (which package pulls in
+  which). It needs parent links the parsers do not collect yet, so it is future work.

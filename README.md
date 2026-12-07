@@ -18,6 +18,8 @@ Work in progress (Day 1 of 4). Done so far:
 - Data models (`src/craready/models.py`)
 - `requirements.txt` parser (`src/craready/parsers/requirements_txt.py`)
 - `package-lock.json` parser, lockfile v2 and v3 (`src/craready/parsers/npm_lock.py`)
+- CycloneDX 1.5 SBOM generation (`src/craready/sbom.py`), validated in the tests against
+  the official schema
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 
@@ -42,7 +44,8 @@ pytest --cov=craready
 ```
 
 The tests never use the network. Sample dependency files and recorded data live in
-`tests/fixtures/`.
+`tests/fixtures/`. The official CycloneDX 1.5 schemas used to validate generated SBOMs are
+in `tests/fixtures/schemas/`, with their source, version and licence.
 
 ## Linting
 
@@ -55,3 +58,4 @@ ruff check . && ruff format --check .
 Ideas outside the current scope (see also section 3 of the specification):
 
 - Follow `-r` / `--requirement` includes in `requirements.txt` (see decision D8).
+- Add the dependency graph (which package depends on which) to the SBOM (see decision D10).
