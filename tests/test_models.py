@@ -1,0 +1,97 @@
+import dataclasses
+from datetime import UTC, datetime
+
+import pytest
+
+from craready.models import (
+    CheckResult,
+    Component,
+    Ecosystem,
+    Finding,
+    ParseResult,
+    ParseWarning,
+    ScanResult,
+    Severity,
+    Verdict,
+    Vulnerability,
+)
+
+
+def make_vulnerability() -> Vulnerability:
+    return Vulnerability(
+        id="GHSA-xxxx-yyyy-zzzz",
+        aliases=("CVE-2024-0001",),
+        summary="Example issue",
+        severity=Severity.HIGH,
+        cvss_score=7.5,
+        fixed_versions=("2.32.0",),
+        references=("https://example.org/advisory",),
+    )
+
+
+def test_pypi_purl() -> None:
+    component = Component("requests", "2.31.0", Ecosystem.PYPI, is_direct=True)
+    assert component.purl == "pkg:pypi/requests@2.31.0"
+
+
+def test_npm_purl() -> None:
+    component = Component("lodash", "4.17.21", Ecosystem.NPM, is_direct=False)
+    assert component.purl == "pkg:npm/lodash@4.17.21"
+
+
+def test_scoped_npm_purl_encodes_the_at_sign() -> None:
+    component = Component("@babel/core", "7.24.0", Ecosystem.NPM, is_direct=True)
+    assert component.purl == "pkg:npm/%40babel/core@7.24.0"
+
+
+def test_unpinned_purl_has_no_version() -> None:
+    component = Component("flask", None, Ecosystem.PYPI, is_direct=True)
+    assert component.purl == "pkg:pypi/flask"
+
+
+def test_purl_encodes_special_characters_in_version() -> None:
+    component = Component("torch", "2.1.0+cpu", Ecosystem.PYPI, is_direct=True)
+    assert component.purl == "pkg:pypi/torch@2.1.0%2Bcpu"
+
+
+def test_models_are_frozen() -> None:
+    component = Component("requests", "2.31.0", Ecosystem.PYPI, is_direct=True)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        component.version = "9.9.9"  # type: ignore[misc]
+
+
+def test_enums_compare_equal_to_their_strings() -> None:
+    assert Ecosystem.PYPI == "PyPI"
+    assert Severity.CRITICAL == "CRITICAL"
+    assert Verdict.NOT_READY == "NOT READY"
+
+
+def test_parse_result_defaults_to_no_warnings() -> None:
+    result = ParseResult(components=())
+    assert result.warnings == ()
+
+
+def test_scan_result_holds_all_parts() -> None:
+    component = Component("requests", "2.31.0", Ecosystem.PYPI, is_direct=True)
+    finding = Finding(component, make_vulnerability(), in_kev=True)
+    check = CheckResult("C2", passed=False, details="1 dependency is on the KEV list")
+    warning = ParseWarning(line=3, message="could not parse line")
+
+    result = ScanResult(
+        project_name="demo",
+        components=(component,),
+        findings=(finding,),
+        checks=(check,),
+        verdict=Verdict.NOT_READY,
+        scanned_at=datetime(2026, 12, 7, tzinfo=UTC),
+        warnings=(warning,),
+    )
+
+    assert result.findings[0].in_kev is True
+    assert result.findings[0].component.purl == "pkg:pypi/requests@2.31.0"
+    assert result.warnings[0].line == 3
+
+
+def test_finding_is_not_in_kev_by_default() -> None:
+    component = Component("requests", "2.31.0", Ecosystem.PYPI, is_direct=True)
+    assert Finding(component, make_vulnerability()).in_kev is False

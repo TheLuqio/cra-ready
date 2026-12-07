@@ -15,6 +15,7 @@ Design decisions: [`docs/decisions.md`](docs/decisions.md).
 Work in progress (Day 1 of 4). Done so far:
 
 - Project setup (`pyproject.toml`, src layout)
+- Data models (`src/craready/models.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

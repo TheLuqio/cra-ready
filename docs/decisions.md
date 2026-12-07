@@ -5,7 +5,8 @@ One short entry per decision: what was decided, why, and what else was considere
 ## D1. Frozen dataclasses and enums for the data models
 
 - **Decision:** Every model in `models.py` is a `@dataclass(frozen=True)`. Fixed value sets
-  (severity labels, the verdict) are `StrEnum`s.
+  (ecosystems, severity labels, the verdict) are `StrEnum`s. Collections inside models are
+  tuples, not lists, so they cannot be changed either.
 - **Reason:** Data passes through several layers. Frozen objects cannot be changed on the
   way, so a bug in one layer cannot silently corrupt data another layer relies on. Enums
   turn a misspelled `"NOT READY"` into an error at the point it is written, and `StrEnum`
@@ -54,3 +55,12 @@ One short entry per decision: what was decided, why, and what else was considere
   get wrong in edge cases.
 - **Alternative considered:** A custom regex. No extra dependency, but more code to test and
   explain, and less reliable.
+
+## D6. The package URL (purl) is computed, not stored
+
+- **Decision:** `Component.purl` is a read-only property built from the name, version and
+  ecosystem, following the purl specification (for example `pkg:npm/%40babel/core@7.24.0`).
+- **Reason:** One source of truth. A stored purl could disagree with the name or version
+  beside it; a computed one cannot. Both parsers and the SBOM get the same format for free.
+- **Alternative considered:** A `purl` field filled in by each parser, as first sketched in
+  the specification. That duplicates the formatting logic and allows inconsistent data.
