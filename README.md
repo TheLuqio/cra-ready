@@ -17,6 +17,7 @@ Work in progress (Day 1 of 4). Done so far:
 - Project setup (`pyproject.toml`, src layout)
 - Data models (`src/craready/models.py`)
 - `requirements.txt` parser (`src/craready/parsers/requirements_txt.py`)
+- `package-lock.json` parser, lockfile v2 and v3 (`src/craready/parsers/npm_lock.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

@@ -84,3 +84,19 @@ One short entry per decision: what was decided, why, and what else was considere
   specification). The warning makes sure the user knows some dependencies were not checked.
 - **Alternative considered:** Open the referenced file and parse it recursively. Useful, but
   it means file access inside the parser; listed as future work.
+
+## D9. How the npm parser reads the dependency tree
+
+- **Decision:** Only the `packages` map of a v2/v3 lockfile is read. A component is direct
+  if it sits at the top level (`node_modules/<name>`) and the root entry lists it under
+  `dependencies`, `devDependencies`, `optionalDependencies` or `peerDependencies`. Paths
+  outside `node_modules/` (the project and its workspace packages) and `"link": true`
+  entries are skipped. For an alias such as `npm:lodash@4.17.21` the real package name from
+  the entry's `name` field is used. The same name and version found at several paths
+  becomes one component, which is direct if any copy is direct.
+- **Reason:** `packages` is the full installed tree in both v2 and v3, so one code path
+  covers both. Workspace packages are the user's own code, not third-party components.
+  Vulnerability databases know packages by their real name, not the alias.
+- **Alternative considered:** Read the older `dependencies` section as well, which would
+  add lockfile v1 support. v1 is only written by npm 6 and older, so it is rejected with a
+  message asking the user to regenerate the lockfile.

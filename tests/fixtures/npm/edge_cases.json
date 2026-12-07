@@ -1,0 +1,31 @@
+{
+  "name": "monorepo",
+  "lockfileVersion": 3,
+  "packages": {
+    "": {
+      "name": "monorepo",
+      "workspaces": ["packages/*"],
+      "dependencies": {
+        "my-lodash": "npm:lodash@^4.17.21",
+        "utils": "*"
+      }
+    },
+    "node_modules/my-lodash": {
+      "name": "lodash",
+      "version": "4.17.21",
+      "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz"
+    },
+    "node_modules/utils": {
+      "resolved": "packages/utils",
+      "link": true
+    },
+    "packages/utils": {
+      "name": "utils",
+      "version": "0.0.1"
+    },
+    "node_modules/no-version": {
+      "resolved": "https://registry.npmjs.org/no-version/-/no-version-1.0.0.tgz"
+    },
+    "node_modules/not-an-object": "oops"
+  }
+}
