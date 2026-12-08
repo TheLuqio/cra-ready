@@ -285,3 +285,24 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** "Any fixed version listed" for fix availability (wrong in the
   release-line case), or a full semantic-versioning library for npm versions (another
   dependency; `packaging` handles the versions in the recorded data).
+
+## D20. Which findings fail the build with `--fail-on`
+
+- **Decision:** With `--fail-on <threshold>`, a finding fails the build if any of these holds:
+  1. it is on the KEV list, whatever its severity and whatever the threshold;
+  2. its severity meets the threshold (`meets_threshold()`, D19);
+  3. its severity is UNKNOWN and the threshold is `medium` or lower.
+
+  With `--fail-on high` or `--fail-on critical`, UNKNOWN findings do not fail the build,
+  but the report shows a clear warning that lists every UNKNOWN finding.
+- **Reason:** A KEV finding is being exploited in the wild and already makes the verdict
+  NOT READY (check C2), so a CI gate that let it pass would contradict the report. An
+  UNKNOWN finding cannot be placed against a threshold. At `medium` the user has asked to
+  be strict, and an unrated vulnerability could be anything, so failing is in line with
+  D14 (understating is the worse failure). At `high` or `critical` the user has asked to
+  be stopped only by serious, rated findings; failing on every unrated one would make
+  those thresholds unusable, so the warning makes sure the findings are not overlooked.
+- **Alternative considered:** UNKNOWN never fails (an unrated critical issue could pass
+  every gate silently), or UNKNOWN always fails (makes `high` and `critical` too strict to
+  use), or KEV findings follow the threshold like any other (a LOW-rated KEV finding would
+  pass `--fail-on high` although the verdict is NOT READY).
