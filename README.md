@@ -25,6 +25,7 @@ Work in progress (Day 2 of 4). Done so far:
   and merging of duplicate advisories (`src/craready/osv_records.py`)
 - OSV.dev client with batching, pagination, caching and one retry on network errors
   (`src/craready/osv_client.py`, `src/craready/fetch.py`)
+- CISA KEV catalogue loader with caching (`src/craready/kev.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

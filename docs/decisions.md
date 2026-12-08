@@ -243,3 +243,19 @@ One short entry per decision: what was decided, why, and what else was considere
   not checked.
 - **Alternative considered:** One `POST /v1/query` per component (returns full records but
   needs one request per component), or failing the whole scan on the first error.
+
+## D18. The KEV catalogue is reduced to its CVE ids before caching
+
+- **Decision:** `load_kev_catalog()` downloads the CISA feed through `fetch.py`, extracts the
+  catalogue version and the set of CVE ids (trimmed, upper-case, shaped `CVE-YYYY-NNNN…`),
+  and caches only those two values for 24 hours. A malformed entry is skipped; a feed without
+  a `vulnerabilities` list, or a failed download, gives an empty `KevCatalog` with `error`
+  set, and nothing is cached. Matching findings against the catalogue happens in
+  `scoring.py` (step 7), not here.
+- **Reason:** The tool only needs to know whether an id is on the list. Caching about 1800
+  ids instead of the 1.9 MB feed keeps cache hits fast. Skipping single bad entries means
+  one broken record cannot hide all the others. An empty catalogue with an error lets the
+  report say "KEV could not be checked" instead of silently claiming that nothing is
+  exploited.
+- **Alternative considered:** Cache the raw feed (larger, parsed again on every scan), or
+  treat the whole feed as broken when one entry is malformed.

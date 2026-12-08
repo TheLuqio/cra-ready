@@ -68,3 +68,5 @@ separate from the recorded ones and listed here. Every advisory id in them start
 A few one-line records are also written inline in the tests themselves, and
 `tests/test_osv_client.py` simulates a paginated `querybatch` answer (token
 `SYNTHETIC-TOKEN`), because the recorded responses have no pagination.
+`tests/test_kev.py` serves a few inline KEV feeds with malformed entries, marked
+with the catalogue version `SYNTHETIC`.
