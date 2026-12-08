@@ -12,7 +12,9 @@ CYCLONEDX_SPEC_VERSION = "1.5"
 # --- Network ---
 
 OSV_API_URL = "https://api.osv.dev/v1"
-OSV_BATCH_SIZE = 1000  # maximum number of queries OSV accepts in one querybatch request
+# Queries per querybatch request. OSV documents no limit on the number of queries, only a
+# 32 MiB response limit over HTTP/1.1, so batches are kept to a conservative size.
+OSV_BATCH_SIZE = 1000
 KEV_FEED_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 USER_AGENT = f"{TOOL_NAME}/{TOOL_VERSION}"
 HTTP_TIMEOUT_SECONDS = 30.0

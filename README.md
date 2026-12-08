@@ -47,6 +47,7 @@ pytest --cov=craready
 The tests never use the network. Sample dependency files and recorded data live in
 `tests/fixtures/`. The official CycloneDX 1.5 schemas used to validate generated SBOMs are
 in `tests/fixtures/schemas/`, with their source, version and licence.
+Recorded OSV.dev and CISA KEV responses are described in [`tests/fixtures/README.md`](tests/fixtures/README.md).
 
 ## Linting
 

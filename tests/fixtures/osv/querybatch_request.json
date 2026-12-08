@@ -1,0 +1,6 @@
+{"queries": [
+  {"package": {"name": "requests", "ecosystem": "PyPI"}, "version": "2.19.0"},
+  {"package": {"name": "urllib3", "ecosystem": "PyPI"}, "version": "1.26.4"},
+  {"package": {"name": "lodash", "ecosystem": "npm"}, "version": "4.17.15"},
+  {"package": {"name": "packaging", "ecosystem": "PyPI"}, "version": "24.1"}
+]}

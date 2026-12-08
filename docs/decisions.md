@@ -131,3 +131,20 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** One JSON file per response (many small files, no atomic
   writes), or a caching library such as `requests-cache` / `hishel` (another dependency,
   and HTTP-level caching would hide from the report whether data came from the cache).
+
+## D12. Recorded API responses are stored unmodified, the KEV feed trimmed
+
+- **Decision:** OSV.dev responses were recorded once (2026-12-08) and are stored byte for
+  byte, with the request bodies that produced them. The 1.9 MB KEV feed is trimmed to its
+  header and five real entries, values unchanged. KEV matching is tested on a real pair:
+  npm `systeminformation` 5.3.0 has advisory `GHSA-2m8v-572m-ff2v`, alias `CVE-2021-21315`,
+  which is on the KEV list. Hand-written fixtures for cases the real data lacks are kept
+  apart and listed as synthetic in `tests/fixtures/README.md`. A test checks that the
+  recorded files agree with each other.
+- **Reason:** Unmodified recordings test the code against what the API really returns,
+  including surprises such as GHSA and PYSEC advisories for the same CVE, and git commit
+  hashes among "fixed" versions. Trimming KEV keeps the repository small without changing
+  any entry.
+- **Alternative considered:** Hand-written OSV responses only (small, but they test our
+  assumptions instead of the real format), or a synthetic KEV entry for the match test
+  (approved as a fallback, not needed once a real overlap was found).
