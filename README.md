@@ -20,6 +20,7 @@ Work in progress (Day 2 of 4). Done so far:
 - `package-lock.json` parser, lockfile v2 and v3 (`src/craready/parsers/npm_lock.py`)
 - CycloneDX 1.5 SBOM generation (`src/craready/sbom.py`), validated in the tests against
   the official schema
+- SQLite response cache with 24-hour expiry (`src/craready/cache.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

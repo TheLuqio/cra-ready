@@ -117,3 +117,17 @@ One short entry per decision: what was decided, why, and what else was considere
   allows it. The component list is what check C1 needs.
 - **Alternative considered:** Also write the `dependencies` graph (which package pulls in
   which). It needs parent links the parsers do not collect yet, so it is future work.
+
+## D11. The response cache is one SQLite table of JSON values
+
+- **Decision:** `ResponseCache` stores each API response as JSON text in one table
+  (`key`, `value`, `fetched_at`). An entry is fresh while it is less than 24 hours old
+  (`CACHE_MAX_AGE_SECONDS`); an expired entry counts as a miss and is overwritten on the
+  next fetch. The default file is `~/.cache/craready/cache.sqlite3`. The clock is passed in,
+  and `None` cannot be stored because `get()` returns `None` for a miss.
+- **Reason:** `sqlite3` is in the standard library, keeps everything in one file and
+  handles concurrent reads safely. JSON keeps stored values readable for debugging. Passing
+  the clock in lets tests check expiry exactly without waiting or mocking `time`.
+- **Alternative considered:** One JSON file per response (many small files, no atomic
+  writes), or a caching library such as `requests-cache` / `hishel` (another dependency,
+  and HTTP-level caching would hide from the report whether data came from the cache).
