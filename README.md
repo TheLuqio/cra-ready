@@ -54,6 +54,14 @@ in `tests/fixtures/schemas/`, with their source, version and licence.
 ruff check . && ruff format --check .
 ```
 
+## Planned work
+
+Agreed for a later day of the current plan:
+
+- **Day 3, CLI:** if the cache file cannot be opened (for example it is corrupt and
+  `ResponseCache` raises `sqlite3.DatabaseError`), scan without a cache and add a warning
+  to the report.
+
 ## Future work
 
 Ideas outside the current scope (see also section 3 of the specification):
