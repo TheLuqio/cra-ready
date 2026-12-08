@@ -23,6 +23,8 @@ Work in progress (Day 2 of 4). Done so far:
 - SQLite response cache with 24-hour expiry (`src/craready/cache.py`)
 - OSV record conversion: severity from CVSS v3/v4 or the advisory label, fixed versions,
   and merging of duplicate advisories (`src/craready/osv_records.py`)
+- OSV.dev client with batching, pagination, caching and one retry on network errors
+  (`src/craready/osv_client.py`, `src/craready/fetch.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

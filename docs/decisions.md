@@ -207,3 +207,39 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** Merge only on a shared CVE (misses advisories without one),
   keep only the GitHub advisory and drop its twin (loses information such as the higher
   PyPA score in D14), or do not merge (double counting).
+
+## D16. Network requests go through `fetch.py`, with one retry
+
+- **Decision:** `fetch.py` holds the HTTP transport shared by `osv_client.py` and `kev.py`:
+  `get_json`, `post_json` and `make_client()` (User-Agent `craready/0.1.0`, 30-second
+  timeout). A connection error, timeout, HTTP 429 or HTTP 5xx is retried once after
+  `RETRY_DELAY_SECONDS`; any other HTTP error is not retried, because sending the same
+  request again will not change the answer. A second failure, a non-retried error or a body
+  that is not JSON raises `FetchError`, which the callers turn into an entry in `errors`.
+  The project rule "only `osv_client.py` and `kev.py` touch the network" is read
+  as: `fetch.py` is their transport, it decides nothing about what to fetch, and no other
+  module imports it. The HTTP client and the pause function are passed in, so tests use
+  `httpx.MockTransport` and never wait or touch the network.
+- **Reason:** Both network modules need the same retry rule. One copy is easier to test and
+  to explain than two.
+- **Alternative considered:** Copy the retry code into both modules (duplication), or a
+  retry library such as `tenacity` (another dependency for about 25 lines of code).
+
+## D17. How the OSV client looks up components
+
+- **Decision:** `find_vulnerabilities()` works in two steps. First, one `querybatch` request
+  per `OSV_BATCH_SIZE` components returns the advisory ids for each component; pagination
+  tokens are followed for the queries that return one. Second, every unique advisory id is
+  fetched once with `GET /v1/vulns/{id}`, converted (D13, D14) and merged per component
+  (D15). Both steps go through the cache: queries keyed by purl, advisories by id. Unpinned
+  components are skipped (check C5 reports them) and duplicate purls are queried once. A
+  failed batch makes its components unchecked; a failed advisory is left out. Each failure
+  adds one readable line to `errors`, and failures are never cached, so the next scan tries
+  again.
+- **Reason:** `querybatch` returns only ids, so the second step is needed for severity and
+  fixed versions. Fetching each advisory once and caching both steps keeps repeated scans
+  fast. Reporting failures per batch or per advisory, instead of failing the whole scan,
+  follows the "network errors never crash a scan" rule and tells the user exactly what was
+  not checked.
+- **Alternative considered:** One `POST /v1/query` per component (returns full records but
+  needs one request per component), or failing the whole scan on the first error.

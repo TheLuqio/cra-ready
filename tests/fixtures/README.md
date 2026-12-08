@@ -65,4 +65,6 @@ separate from the recorded ones and listed here. Every advisory id in them start
 | `osv/synthetic/invalid_vector.json` | Only a malformed CVSS vector, plus a non-CVSS severity type; falls back to the label |
 | `osv/synthetic/chain.json` | Three advisories linked A-B and B-C only, for merging alias chains (decision D15) |
 
-A few one-line records are also written inline in the tests themselves.
+A few one-line records are also written inline in the tests themselves, and
+`tests/test_osv_client.py` simulates a paginated `querybatch` answer (token
+`SYNTHETIC-TOKEN`), because the recorded responses have no pagination.
