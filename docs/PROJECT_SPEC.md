@@ -41,6 +41,8 @@ A command-line tool that scans a project's dependency files and produces:
 - Exploited vulnerabilities: CISA KEV JSON feed, matched by CVE alias
 - Severity: CVSS v3 base score where a vector exists, else the advisory's own severity
   label, else UNKNOWN
+  *(Changed: CVSS v4 vectors are scored too, and the highest score wins. See D14 in
+  `docs/decisions.md`.)*
 - Local SQLite cache for API responses (24-hour expiry) so repeated scans are fast
 - HTML report via Jinja2, plus a JSON report for machines
 - CLI: `craready scan <path> [--format html|json] [--fail-on critical|high|medium]`
@@ -101,6 +103,8 @@ Verdict rules:
 
 Layers only depend downwards. Parsers and scoring are pure functions with no network
 access, so they are easy to test. All network access sits in `osv_client.py` and `kev.py`.
+*(Changed: OSV records are converted to `Vulnerability` objects, including their severity,
+in the pure module `osv_records.py`. See D13 in `docs/decisions.md`.)*
 
 ### Core data models (`models.py`)
 

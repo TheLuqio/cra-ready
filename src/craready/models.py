@@ -20,6 +20,20 @@ class Severity(StrEnum):
     LOW = "LOW"
     UNKNOWN = "UNKNOWN"
 
+    @property
+    def rank(self) -> int:
+        """Higher means more severe: CRITICAL 4 ... LOW 1, UNKNOWN 0."""
+        return _SEVERITY_RANKS[self]
+
+
+_SEVERITY_RANKS = {
+    Severity.CRITICAL: 4,
+    Severity.HIGH: 3,
+    Severity.MEDIUM: 2,
+    Severity.LOW: 1,
+    Severity.UNKNOWN: 0,
+}
+
 
 class Verdict(StrEnum):
     READY = "READY"
@@ -69,6 +83,12 @@ class ParseResult:
 
 @dataclass(frozen=True)
 class Vulnerability:
+    """One vulnerability, possibly merged from several advisories (decision D15).
+
+    When `cvss_score` is set, `cvss_vector` is the vector it was computed from and
+    `cvss_source` the id of the advisory that vector came from.
+    """
+
     id: str
     aliases: tuple[str, ...]
     summary: str
@@ -76,6 +96,8 @@ class Vulnerability:
     cvss_score: float | None
     fixed_versions: tuple[str, ...]
     references: tuple[str, ...]
+    cvss_vector: str | None = None
+    cvss_source: str | None = None
 
 
 @dataclass(frozen=True)

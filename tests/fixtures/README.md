@@ -55,6 +55,14 @@ results today may differ from these files; the tests depend only on the files.
 
 ## Synthetic fixtures
 
-Fixtures written by hand to cover cases the recorded data does not contain (for example
-an advisory with a severity label but no CVSS vector) are kept separate from the recorded
-ones and listed here as they are added.
+Fixtures written by hand to cover cases the recorded data does not contain are kept
+separate from the recorded ones and listed here. Every advisory id in them starts with
+`SYNTHETIC-`, and URLs point to `example.org`, so they cannot be mistaken for real data.
+
+| File | Covers |
+|---|---|
+| `osv/synthetic/label_only.json` | Severity label `MODERATE` without a CVSS vector; package name spelled `Demo_Pkg` |
+| `osv/synthetic/invalid_vector.json` | Only a malformed CVSS vector, plus a non-CVSS severity type; falls back to the label |
+| `osv/synthetic/chain.json` | Three advisories linked A-B and B-C only, for merging alias chains (decision D15) |
+
+A few one-line records are also written inline in the tests themselves.

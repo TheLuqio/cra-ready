@@ -148,3 +148,62 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** Hand-written OSV responses only (small, but they test our
   assumptions instead of the real format), or a synthetic KEV entry for the match test
   (approved as a fallback, not needed once a real overlap was found).
+
+## D13. OSV records are converted in a pure module, `osv_records.py` (deviation from the specification)
+
+- **Decision:** A new module, `osv_records.py`, turns OSV JSON records into `Vulnerability`
+  objects, including the severity rules (D14) and merging duplicates (D15). It sits at the
+  same level as the parsers: pure, no network, no files. `osv_client.py` only fetches data
+  through the cache and calls it. `scoring.py` keeps the KEV flag, fix availability,
+  ranking and severity thresholds. Section 5 of the specification places severity in
+  `scoring`; a note there points to this entry.
+- **Reason:** `osv_client` must hand over finished `Vulnerability` objects (rule: data moves
+  between layers as models), and those already contain the severity. If `osv_client`
+  imported `scoring`, a lower layer would import a higher one. A separate pure module keeps
+  the layering rule and makes the conversion testable on recorded files without HTTP.
+- **Alternative considered:** Store the raw vector and label in `Vulnerability` and let
+  `scoring` fill in the severity later. That creates half-finished objects and changes the
+  specification's model more than this does.
+
+## D14. When sources disagree, the highest severity wins (deviation from the specification)
+
+- **Decision:** Within one advisory, every CVSS v3 and v4 vector is scored and the highest
+  base score is used, mapped to the v3.1 bands (CRITICAL from 9.0, HIGH from 7.0, MEDIUM
+  from 4.0, otherwise LOW). If no vector can be scored, the advisory's label is used
+  (`MODERATE` means MEDIUM), else UNKNOWN. When duplicates are merged (D15), the highest
+  result in the group wins. `Vulnerability` stores the score's `cvss_vector` and its
+  `cvss_source` (the advisory id), so a report can show "8.1 HIGH (from PYSEC-2023-192,
+  CVSS:3.1/…)". Section 3 of the specification says "CVSS v3 base score where a vector
+  exists"; a note there points to this entry.
+- **Reason:** In the recorded data, v3 and v4 scores of one advisory fall in different
+  bands (`GHSA-qccp-gfcp-xxvc`: v3 5.3 MEDIUM, v4 8.2 HIGH), and twin advisories disagree
+  (CVE-2023-43804: GitHub v3 5.9 MEDIUM, PyPA v3 8.1 HIGH). A v3-first rule would rate both
+  MEDIUM, while check C3 fails only on HIGH or CRITICAL. One rule ("highest wins") covers
+  both situations and is easy to explain.
+- **Trade-off:** Highest-wins can **overstate** a risk when sources disagree, for example
+  when one source scored an advisory more pessimistically than the others. We accept this
+  because for a compliance check, understating is the worse failure: a missed HIGH
+  vulnerability can produce a false READY verdict, while an overstated one only causes
+  extra review. The stored `cvss_source` and `cvss_vector` make every score traceable, so
+  a reader can see where it came from and judge it.
+- **Alternative considered:** v3 first, as the specification states (understates both
+  cases above); v4 first, as GitHub does (needs a second rule for twins); the preferred
+  advisory's score only (loses the higher PyPA score above).
+
+## D15. Advisories that share an identifier are merged into one vulnerability
+
+- **Decision:** Within one component's results, advisories connected through their ids or
+  aliases (A lists B, or both list the same CVE; chains A-B-C included) become one
+  `Vulnerability`. Its `id` is the GitHub advisory if there is one
+  (`PREFERRED_ADVISORY_PREFIXES` in `config.py`), else the alphabetically first id. All
+  other ids and aliases are kept in `aliases`; fixed versions and references are joined;
+  the summary is the preferred advisory's, or the first non-empty one; severity follows
+  D14. Advisories for different components are never merged.
+- **Reason:** OSV returns a GitHub (GHSA) and a PyPA (PYSEC) advisory for most Python
+  vulnerabilities, each listing the other as an alias. Without merging, `requests 2.19.0`
+  shows 10 findings instead of 5 and `urllib3 1.26.4` 22 instead of 11, which would
+  double the counts in check C4 and the report. The same CVE in two different packages
+  (such as `lodash` and `lodash-es`) needs two fixes, so it stays as two findings.
+- **Alternative considered:** Merge only on a shared CVE (misses advisories without one),
+  keep only the GitHub advisory and drop its twin (loses information such as the higher
+  PyPA score in D14), or do not merge (double counting).

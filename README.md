@@ -21,6 +21,8 @@ Work in progress (Day 2 of 4). Done so far:
 - CycloneDX 1.5 SBOM generation (`src/craready/sbom.py`), validated in the tests against
   the official schema
 - SQLite response cache with 24-hour expiry (`src/craready/cache.py`)
+- OSV record conversion: severity from CVSS v3/v4 or the advisory label, fixed versions,
+  and merging of duplicate advisories (`src/craready/osv_records.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

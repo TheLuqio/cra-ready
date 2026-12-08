@@ -1,0 +1,10 @@
+{
+  "id": "SYNTHETIC-INVALID-VECTOR",
+  "summary": "Synthetic advisory whose only CVSS vector is malformed",
+  "severity": [
+    {"type": "CVSS_V3", "score": "CVSS:3.1/AV:X/NOT-A-VECTOR"},
+    {"type": "Ubuntu", "score": "medium"}
+  ],
+  "database_specific": {"severity": "HIGH"},
+  "affected": [{"package": {"ecosystem": "PyPI", "name": "demo-pkg"}}]
+}

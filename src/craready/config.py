@@ -25,9 +25,16 @@ RETRY_DELAY_SECONDS = 2.0
 CACHE_PATH = Path.home() / ".cache" / TOOL_NAME / "cache.sqlite3"
 CACHE_MAX_AGE_SECONDS = 24 * 60 * 60
 
-# --- Severity: lowest CVSS base score for each band, from the CVSS v3.1 specification ---
+# --- Severity: lowest CVSS base score for each band, from the CVSS v3.1 specification.
+# Every score below CVSS_MEDIUM_MIN is LOW (the tool has no separate "None" band for 0.0).
 
 CVSS_CRITICAL_MIN = 9.0
 CVSS_HIGH_MIN = 7.0
 CVSS_MEDIUM_MIN = 4.0
-CVSS_LOW_MIN = 0.1
+
+# --- Merging duplicate advisories (decision D15) ---
+
+# The advisory whose id names a merged vulnerability: the first prefix that matches wins,
+# then the alphabetically first id. GitHub advisories are reviewed and always carry a
+# summary and a severity label.
+PREFERRED_ADVISORY_PREFIXES = ("GHSA-",)

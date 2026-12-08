@@ -1,0 +1,33 @@
+[
+  {
+    "id": "SYNTHETIC-CHAIN-A",
+    "summary": "",
+    "aliases": ["SYNTHETIC-CHAIN-B"],
+    "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"}],
+    "affected": [
+      {
+        "package": {"ecosystem": "PyPI", "name": "demo-pkg"},
+        "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}]}]
+      }
+    ],
+    "references": [{"url": "https://example.org/synthetic/a"}]
+  },
+  {
+    "id": "SYNTHETIC-CHAIN-C",
+    "summary": "Synthetic advisory linked to A only through B",
+    "aliases": ["SYNTHETIC-SHARED-ALIAS"],
+    "affected": [
+      {
+        "package": {"ecosystem": "PyPI", "name": "demo-pkg"},
+        "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.2.0"}, {"introduced": "2.0.0"}, {"fixed": "2.0.1"}]}]
+      }
+    ],
+    "references": [{"url": "https://example.org/synthetic/a"}, {"url": "https://example.org/synthetic/c"}]
+  },
+  {
+    "id": "SYNTHETIC-CHAIN-B",
+    "aliases": ["SYNTHETIC-SHARED-ALIAS"],
+    "database_specific": {"severity": "LOW"},
+    "affected": [{"package": {"ecosystem": "PyPI", "name": "demo-pkg"}}]
+  }
+]

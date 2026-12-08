@@ -1,0 +1,13 @@
+{
+  "id": "SYNTHETIC-LABEL-ONLY",
+  "summary": "Synthetic advisory with a severity label but no CVSS vector",
+  "aliases": [],
+  "database_specific": {"severity": "MODERATE"},
+  "affected": [
+    {
+      "package": {"ecosystem": "PyPI", "name": "Demo_Pkg"},
+      "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "1.1.0"}]}]
+    }
+  ],
+  "references": [{"type": "WEB", "url": "https://example.org/synthetic/label-only"}]
+}
