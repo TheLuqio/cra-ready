@@ -70,17 +70,15 @@ def test_real_kev_match_by_alias() -> None:
 
 
 def test_match_by_id_when_the_id_is_a_cve() -> None:
-    catalog = KevCatalog(frozenset({"CVE-2021-44228"}))
-
-    (marked,) = mark_kev([finding("CVE-2021-44228")], catalog)
+    # Synthetic finding whose own id is the CVE of the recorded KEV pair.
+    (marked,) = mark_kev([finding("CVE-2021-21315")], recorded_kev())
 
     assert marked.in_kev
 
 
 def test_match_ignores_case_and_spaces() -> None:
-    catalog = KevCatalog(frozenset({"CVE-2021-44228"}))
-
-    (marked,) = mark_kev([finding(aliases=(" cve-2021-44228",))], catalog)
+    # Synthetic finding with the recorded KEV pair's CVE written untidily.
+    (marked,) = mark_kev([finding(aliases=(" cve-2021-21315",))], recorded_kev())
 
     assert marked.in_kev
 
@@ -92,9 +90,9 @@ def test_empty_catalogue_marks_nothing() -> None:
 
 
 def test_marking_does_not_change_the_input() -> None:
-    original = finding(aliases=("CVE-2021-44228",))
+    original = finding(aliases=("CVE-2021-21315",))
 
-    mark_kev([original], KevCatalog(frozenset({"CVE-2021-44228"})))
+    mark_kev([original], recorded_kev())
 
     assert original.in_kev is False
 
