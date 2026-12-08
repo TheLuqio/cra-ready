@@ -26,6 +26,8 @@ Work in progress (Day 2 of 4). Done so far:
 - OSV.dev client with batching, pagination, caching and one retry on network errors
   (`src/craready/osv_client.py`, `src/craready/fetch.py`)
 - CISA KEV catalogue loader with caching (`src/craready/kev.py`)
+- Scoring: KEV marking, fix availability, ranking, counts and severity thresholds
+  (`src/craready/scoring.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

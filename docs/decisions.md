@@ -259,3 +259,29 @@ One short entry per decision: what was decided, why, and what else was considere
   exploited.
 - **Alternative considered:** Cache the raw feed (larger, parsed again on every scan), or
   treat the whole feed as broken when one entry is malformed.
+
+## D19. Scoring rules: KEV marking, fix availability, ranking and thresholds
+
+- **Decision:** `scoring.py` is pure and works on finished findings.
+  - **KEV:** a finding is marked `in_kev` if its id or any alias, trimmed and upper-cased,
+    is in the catalogue. Merging (D15) keeps every alias, so the CVE of a twin advisory
+    still matches.
+  - **Fix available:** `upgrade_target()` returns the lowest fixed version that is newer
+    than the installed one; `has_fix()` is true when there is one. Versions are compared
+    with `packaging.version.Version`, which also reads npm-style versions. A version that
+    cannot be compared is treated as a possible fix.
+  - **Ranking:** KEV findings first, then severity, then CVSS score (findings without a
+    score after those with one), then package name, version and advisory id, so the order
+    is always the same.
+  - **Counting:** `count_by_severity()` always returns every severity, most severe first.
+  - **Thresholds:** `meets_threshold()` compares severity ranks; UNKNOWN never meets a
+    threshold.
+- **Reason:** A fixed version on an older release line (installed 2.0.3, fixed only in
+  1.26.17) is not a fix the user can apply, and counting it would make check C3 report a
+  fix that does not exist. Treating uncomparable versions as possible fixes leans towards
+  reporting rather than hiding, as in D14. A fully determined order keeps reports and tests
+  stable. UNKNOWN cannot be judged against a severity threshold; whether such findings
+  should fail a build is decided with the `--fail-on` option on Day 3.
+- **Alternative considered:** "Any fixed version listed" for fix availability (wrong in the
+  release-line case), or a full semantic-versioning library for npm versions (another
+  dependency; `packaging` handles the versions in the recorded data).
