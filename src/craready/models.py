@@ -86,6 +86,23 @@ class Finding:
 
 
 @dataclass(frozen=True)
+class OsvLookup:
+    """Vulnerabilities found on OSV.dev. A non-empty `errors` means some lookups failed."""
+
+    findings: tuple[Finding, ...]
+    errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class KevCatalog:
+    """CVE ids on the CISA KEV list. `error` is set if the list could not be loaded."""
+
+    cve_ids: frozenset[str]
+    catalog_version: str | None = None
+    error: str | None = None
+
+
+@dataclass(frozen=True)
 class CheckResult:
     check_id: str
     passed: bool
@@ -94,6 +111,8 @@ class CheckResult:
 
 @dataclass(frozen=True)
 class ScanResult:
+    """Everything a report needs. A non-empty `errors` means the scan is incomplete."""
+
     project_name: str
     components: tuple[Component, ...]
     findings: tuple[Finding, ...]
@@ -101,3 +120,8 @@ class ScanResult:
     verdict: Verdict
     scanned_at: datetime
     warnings: tuple[ParseWarning, ...] = ()
+    errors: tuple[str, ...] = ()
+
+    @property
+    def is_complete(self) -> bool:
+        return not self.errors

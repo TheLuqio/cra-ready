@@ -8,6 +8,8 @@ from craready.models import (
     Component,
     Ecosystem,
     Finding,
+    KevCatalog,
+    OsvLookup,
     ParseResult,
     ParseWarning,
     ScanResult,
@@ -95,3 +97,43 @@ def test_scan_result_holds_all_parts() -> None:
 def test_finding_is_not_in_kev_by_default() -> None:
     component = Component("requests", "2.31.0", Ecosystem.PYPI, is_direct=True)
     assert Finding(component, make_vulnerability()).in_kev is False
+
+
+def test_scan_result_is_complete_without_errors() -> None:
+    result = ScanResult(
+        project_name="demo",
+        components=(),
+        findings=(),
+        checks=(),
+        verdict=Verdict.READY,
+        scanned_at=datetime(2026, 12, 8, tzinfo=UTC),
+    )
+
+    assert result.errors == ()
+    assert result.is_complete
+
+
+def test_scan_result_with_errors_is_incomplete() -> None:
+    result = ScanResult(
+        project_name="demo",
+        components=(),
+        findings=(),
+        checks=(),
+        verdict=Verdict.READY,
+        scanned_at=datetime(2026, 12, 8, tzinfo=UTC),
+        errors=("OSV lookup failed for 3 components",),
+    )
+
+    assert not result.is_complete
+
+
+def test_osv_lookup_defaults_to_no_errors() -> None:
+    assert OsvLookup(findings=()).errors == ()
+
+
+def test_kev_catalog_defaults() -> None:
+    catalog = KevCatalog(cve_ids=frozenset({"CVE-2021-44228"}))
+
+    assert "CVE-2021-44228" in catalog.cve_ids
+    assert catalog.catalog_version is None
+    assert catalog.error is None
