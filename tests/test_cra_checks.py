@@ -224,6 +224,14 @@ def test_c5_fails_on_unpinned_python_dependencies() -> None:
     assert verdict(results.values()) is Verdict.ACTION_NEEDED
 
 
+def test_c5_with_one_unpinned_dependency_is_singular() -> None:
+    flask = Component("flask", None, Ecosystem.PYPI, is_direct=True)
+
+    assert checks(components=[PINNED, flask])["C5"].details == (
+        "1 Python dependency not pinned, so the installed version cannot be verified: flask."
+    )
+
+
 def test_c5_without_python_dependencies_says_so() -> None:
     npm = Component("lodash", "4.17.21", Ecosystem.NPM, is_direct=True)
 

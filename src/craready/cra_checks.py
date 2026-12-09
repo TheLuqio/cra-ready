@@ -157,7 +157,8 @@ def _c5_pinned(components: Sequence[Component]) -> CheckResult:
             "C5",
             CheckStatus.FAIL,
             f"{_count(len(unpinned), 'Python dependency', 'Python dependencies')} not pinned, "
-            f"so the installed versions cannot be verified: {names}.",
+            f"so {'the installed version' if len(unpinned) == 1 else 'the installed versions'} "
+            f"cannot be verified: {names}.",
         )
     if len(python) == 1:
         return _result("C5", CheckStatus.PASS, "The only Python dependency is pinned.")

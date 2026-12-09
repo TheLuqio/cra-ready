@@ -20,3 +20,6 @@ htmlcov/
 report.html
 report.json
 *.sqlite3
+
+# Output folder for local test runs of the tool
+/out/
