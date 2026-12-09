@@ -143,7 +143,14 @@ def _c4_remaining(findings: Sequence[Finding], data_complete: bool) -> CheckResu
 
 
 def _c5_pinned(components: Sequence[Component]) -> CheckResult:
-    unpinned = [c for c in components if c.ecosystem is Ecosystem.PYPI and c.version is None]
+    python = [c for c in components if c.ecosystem is Ecosystem.PYPI]
+    unpinned = [c for c in python if c.version is None]
+    if not python:
+        # npm components come from a lockfile, which records the exact installed version.
+        details = "No Python dependencies; npm lockfiles always pin exact versions."
+        if not components:
+            details = "No dependencies were found."
+        return _result("C5", CheckStatus.PASS, details)
     if unpinned:
         names = ", ".join(c.name for c in unpinned)
         return _result(
@@ -152,7 +159,9 @@ def _c5_pinned(components: Sequence[Component]) -> CheckResult:
             f"{_count(len(unpinned), 'Python dependency', 'Python dependencies')} not pinned, "
             f"so the installed versions cannot be verified: {names}.",
         )
-    return _result("C5", CheckStatus.PASS, "All Python dependencies are pinned.")
+    if len(python) == 1:
+        return _result("C5", CheckStatus.PASS, "The only Python dependency is pinned.")
+    return _result("C5", CheckStatus.PASS, f"All {len(python)} Python dependencies are pinned.")
 
 
 # --- Helpers ---

@@ -224,10 +224,27 @@ def test_c5_fails_on_unpinned_python_dependencies() -> None:
     assert verdict(results.values()) is Verdict.ACTION_NEEDED
 
 
-def test_c5_ignores_npm_components() -> None:
+def test_c5_without_python_dependencies_says_so() -> None:
     npm = Component("lodash", "4.17.21", Ecosystem.NPM, is_direct=True)
 
-    assert checks(components=[npm])["C5"].status is CheckStatus.PASS
+    result = checks(components=[npm])["C5"]
+
+    assert result.status is CheckStatus.PASS
+    assert result.details == "No Python dependencies; npm lockfiles always pin exact versions."
+
+
+def test_c5_without_any_dependencies() -> None:
+    assert checks(components=[])["C5"].details == "No dependencies were found."
+
+
+def test_c5_counts_pinned_python_dependencies() -> None:
+    other = Component("flask", "3.0.0", Ecosystem.PYPI, is_direct=True)
+    npm = Component("lodash", "4.17.21", Ecosystem.NPM, is_direct=True)
+
+    assert checks()["C5"].details == "The only Python dependency is pinned."
+    assert checks(components=[PINNED, other, npm])["C5"].details == (
+        "All 2 Python dependencies are pinned."
+    )
 
 
 # --- Verdict ---
