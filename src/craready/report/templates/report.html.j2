@@ -115,13 +115,13 @@ come first, then those with the most severe findings.</p>
     <td>{% if finding.upgrade_to %}Upgrade to {{ finding.upgrade_to }}{% else %}No fix available yet: monitor or mitigate{% endif %}</td>
     <td>
       {{ finding.summary or "No summary given." }}
-      {% set links = finding.references | web_links %}
-      {% if links %}
+      {% set links = finding.references | reference_links %}
+      {% if links.shown %}
       <br><small>
-      {% for url in links[:3] %}
-        <a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a>{{ "<br>" | safe if not loop.last }}
+      {% for link in links.shown %}
+        <a href="{{ link.url }}" rel="noopener noreferrer">{{ link.label }}</a>{{ " · " if not loop.last }}
       {% endfor %}
-      {% if links | length > 3 %}<br>and {{ links | length - 3 }} more in the JSON report{% endif %}
+      {% if links.more %} · {{ links.more }} more in the JSON report{% endif %}
       </small>
       {% endif %}
     </td>

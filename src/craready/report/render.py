@@ -206,6 +206,41 @@ def _plural(number: int, singular: str, plural: str) -> str:
     return f"{number} {singular if number == 1 else plural}"
 
 
+# Labels of the most useful reference kinds, best first; other links are labelled by site.
+_LABEL_ORDER = ("GitHub advisory", "NVD", "Project advisory", "Release notes", "Commit")
+HTML_LINKS_PER_FINDING = 2
+
+
+def reference_links(urls: list[str]) -> dict[str, Any]:
+    """The HTML report's links for one finding: at most two web links, the most useful
+    kinds first, each with a short label, plus how many more the JSON report has."""
+    links = [{"label": _link_label(url), "url": url} for url in dict.fromkeys(web_links(urls))]
+    links.sort(key=lambda link: _label_rank(link["label"]))  # stable: keeps OSV's order
+    shown = links[:HTML_LINKS_PER_FINDING]
+    return {"shown": shown, "more": len(links) - len(shown)}
+
+
+def _link_label(url: str) -> str:
+    parts = urlsplit(url)
+    host, path = parts.netloc.lower(), parts.path
+    if host == "nvd.nist.gov":
+        return "NVD"
+    if host == "github.com":
+        if path.startswith("/advisories/"):
+            return "GitHub advisory"
+        if "/security/advisories/" in path:
+            return "Project advisory"
+        if "/releases/" in path:
+            return "Release notes"
+        if "/commit/" in path:
+            return "Commit"
+    return host.removeprefix("www.")
+
+
+def _label_rank(label: str) -> int:
+    return _LABEL_ORDER.index(label) if label in _LABEL_ORDER else len(_LABEL_ORDER)
+
+
 def web_links(urls: list[str]) -> list[str]:
     """Only plain http(s) URLs may become links. Escaping alone does not stop a
     `javascript:` link, so every other scheme, and anything with spaces, is left out."""
@@ -228,6 +263,6 @@ def _environment() -> Environment:
         lstrip_blocks=True,
         keep_trailing_newline=True,
     )
-    environment.filters["web_links"] = web_links
+    environment.filters["reference_links"] = reference_links
     environment.filters["css_class"] = lambda value: str(value).lower().replace(" ", "-")
     return environment

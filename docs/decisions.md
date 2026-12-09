@@ -416,7 +416,10 @@ One short entry per decision: what was decided, why, and what else was considere
     scripts and remote content as a second line of defence. Links carry
     `rel="noopener noreferrer"` and the page sets `no-referrer`, so opening an advisory
     does not tell its site where the report was viewed.
-  - The HTML shows at most three links per finding; the JSON keeps them all.
+  - The HTML shows at most two links per finding, with short labels ("GitHub
+    advisory", "NVD", "Project advisory", "Release notes", "Commit", otherwise the site
+    name), picked in that order, and says how many more there are; the JSON keeps every
+    reference.
 - **Reason:** one data view keeps the two formats consistent and lets the tests check the
   content once. A version field lets readers of the JSON detect format changes. Showing
   empty sections makes it visible that nothing was skipped silently. A self-contained

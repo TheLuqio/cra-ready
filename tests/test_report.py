@@ -25,6 +25,7 @@ from craready.report.render import (
     DISCLAIMER,
     cache_summary,
     fix_summary,
+    reference_links,
     render_html,
     render_json,
     report_data,
@@ -433,13 +434,65 @@ def test_quotes_in_a_link_cannot_break_out_of_the_attribute() -> None:
     assert 'href="https://example.com/&#34;onmouseover=&#34;x"' in html
 
 
-def test_at_most_three_links_per_finding() -> None:
-    references = tuple(f"https://example.com/{i}" for i in range(5))
+def test_at_most_two_labelled_links_per_finding() -> None:
+    references = (
+        "https://example.com/blog",
+        "https://github.com/lodash/lodash/commit/c4847eb",
+        "https://nvd.nist.gov/vuln/detail/CVE-2020-8203",
+        "https://github.com/advisories/GHSA-p6mc-m468-83gw",
+        "https://www.snyk.io/vuln/SNYK-JS-LODASH-590103",
+    )
 
     html = render_html(result_for((Finding(DEMO, vulnerability(references=references)),)))
 
-    assert html.count("<a href=") == 3
-    assert "and 2 more in the JSON report" in html
+    assert html.count("<a href=") == 2
+    github = (
+        '<a href="https://github.com/advisories/GHSA-p6mc-m468-83gw" '
+        'rel="noopener noreferrer">GitHub advisory</a> · '
+    )
+    nvd = (
+        '<a href="https://nvd.nist.gov/vuln/detail/CVE-2020-8203" rel="noopener noreferrer">NVD</a>'
+    )
+    assert github in html
+    assert html.index(github) < html.index(nvd)
+    assert " · 3 more in the JSON report" in html
+
+
+def test_json_keeps_every_reference() -> None:
+    references = tuple(f"https://example.com/{i}" for i in range(5)) + ("javascript:x",)
+
+    data = report_data(result_for((Finding(DEMO, vulnerability(references=references)),)))
+
+    assert data["findings"][0]["references"] == list(references)
+
+
+@pytest.mark.parametrize(
+    ("url", "label"),
+    [
+        ("https://github.com/advisories/GHSA-2m8v-572m-ff2v", "GitHub advisory"),
+        ("https://nvd.nist.gov/vuln/detail/CVE-2021-21315", "NVD"),
+        (
+            "https://github.com/psf/requests/security/advisories/GHSA-9hjg-9r4m-mvj7",
+            "Project advisory",
+        ),
+        ("https://github.com/urllib3/urllib3/releases/tag/2.8.0", "Release notes"),
+        ("https://github.com/urllib3/urllib3/commit/c19571de", "Commit"),
+        ("https://github.com/psf/requests", "github.com"),
+        ("https://www.oracle.com/security-alerts/cpuoct2021.html", "oracle.com"),
+        ("https://access.redhat.com/errata/RHSA-2019:2035", "access.redhat.com"),
+    ],
+)
+def test_link_labels(url: str, label: str) -> None:
+    assert reference_links([url]) == {"shown": [{"label": label, "url": url}], "more": 0}
+
+
+def test_duplicate_and_unsafe_references_are_not_counted() -> None:
+    url = "https://github.com/advisories/GHSA-1"
+
+    assert reference_links([url, url, "javascript:x"]) == {
+        "shown": [{"label": "GitHub advisory", "url": url}],
+        "more": 0,
+    }
 
 
 @pytest.mark.parametrize(
