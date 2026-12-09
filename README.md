@@ -12,7 +12,8 @@ Design decisions: [`docs/decisions.md`](docs/decisions.md).
 
 ## Status
 
-Work in progress (Day 3 of 4). Done so far:
+Day 3 of 4 is complete: the tool works end to end. Day 4 is the evaluation on real
+projects (`docs/evaluation.md`) and the architecture document. Done so far:
 
 - Project setup (`pyproject.toml`, src layout)
 - Data models (`src/craready/models.py`)
@@ -45,44 +46,197 @@ Work in progress (Day 3 of 4). Done so far:
   an example build gate for other projects (`examples/github-action-gate.yml`). Neither
   has run on GitHub yet; they are checked locally (valid YAML, pinned actions)
 
-The `craready` command does not exist yet. It arrives with the CLI on Day 3.
+## Installation
 
-## Setup
-
-Requires Python 3.11 or newer.
+Requires Python 3.11 or newer. The tool is not published on PyPI; install it from a
+checkout of this repository:
 
 ```bash
 python -m venv .venv
 # Windows (PowerShell)
 .\.venv\Scripts\Activate.ps1
-# macOS / Linux / Git Bash
+# macOS / Linux
 source .venv/bin/activate        # Git Bash on Windows: source .venv/Scripts/activate
 
-pip install -e ".[dev]"
+pip install .            # the tool only
+pip install -e ".[dev]"  # for development: editable, with pytest and ruff
 ```
 
-## Running the tests
+## Usage
+
+```text
+craready scan PATH [--format html|json] [--fail-on critical|high|medium] [--output-dir DIR]
+```
+
+| Argument or option | Meaning | Default |
+|---|---|---|
+| `PATH` | A project folder, or a single `requirements.txt` or `package-lock.json` | (required) |
+| `--format` | Format of the report file: `html` or `json` | `html` |
+| `--fail-on` | Exit with code 1 when findings reach this severity; see below | not used |
+| `--output-dir` | Folder for the output files; created if needed | current folder |
+
+**Inputs.** For a folder, the tool reads `requirements.txt` and `package-lock.json`
+(lockfile version 2 or 3) at its top level; subfolders are not searched. A file is read
+if it has one of those two names. Only exactly pinned Python requirements (`==` or
+`===`, no wildcard) are looked up; unpinned ones are listed in the report and fail
+check C5.
+
+**Outputs.** Every finished scan writes two files into the output folder, and prints a
+short summary:
+
+- `sbom.cdx.json`: the CycloneDX 1.5 SBOM, validated against the official schema
+- `report.html` or `report.json`: the readiness report
+
+**Network and cache.** The tool sends the component names and versions to OSV.dev and
+downloads the CISA KEV catalogue. Results are kept for 24 hours in
+`~/.cache/craready/cache.sqlite3`, so a repeated scan of the same dependencies is fast
+and needs no network within that time. If the cache file cannot be used, the scan runs without it and the report
+says so; deleting the file resets it. A failed lookup is retried once and then reported
+as a scan error: the scan is then incomplete, and its verdict cannot be READY.
+
+### Examples
 
 ```bash
-pytest --cov=craready
+craready scan .                                     # HTML report in the current folder
+craready scan path/to/project --format json --output-dir out
+craready scan requirements.txt --fail-on high       # build gate: see exit codes below
 ```
 
-The tests never use the network. Sample dependency files and recorded data live in
-`tests/fixtures/`. The official CycloneDX 1.5 schemas used to validate generated SBOMs ship
-with the tool in `src/craready/schemas/`, with their source, version and licence.
-Recorded OSV.dev and CISA KEV responses are described in [`tests/fixtures/README.md`](tests/fixtures/README.md).
+Console output for the `node_app` fixture project, scanned with `--fail-on high`
+against the recorded data in `tests/fixtures/` (live results today may differ):
 
-## Linting
+```text
+Verdict: NOT READY (app)
+Findings: 1 critical, 12 high, 3 medium, 1 low, 0 unknown; 1 on the CISA KEV list
+Checks: C1 PASS, C2 FAIL, C3 FAIL, C4 FAIL, C5 PASS
+Wrote out/sbom.cdx.json and out/report.json
+--fail-on high: 13 findings fail the build (exit code 1).
+```
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | Scan finished; no `--fail-on`, or nothing meets it |
+| 1 | `--fail-on` triggered: a finding on the CISA KEV list (always), or a finding at or above the threshold. With `--fail-on medium`, findings of unknown severity fail too |
+| 2 | Invalid usage or input: bad arguments, no dependency file, an unreadable or unsupported file, a broken lockfile, or output files that cannot be written. Nothing is written |
+| 3 | `--fail-on` given and the scan is incomplete (OSV.dev or the KEV list could not be reached). If findings also fail the gate, the exit code is 1 |
+
+Without `--fail-on` the exit code is 0 even for an incomplete scan; the console and the
+report then say that the results are incomplete. With `--fail-on high` or `critical`,
+findings of unknown severity do not fail the build, but the report lists them in a
+warning. The reasons are in decisions D20 and D27.
+
+## Using it in CI
+
+[`examples/github-action-gate.yml`](examples/github-action-gate.yml) is a GitHub Actions
+workflow for another project: it installs CRA Ready, runs
+`craready scan . --fail-on high`, and uploads the report and the SBOM as an artifact even
+when the gate fails. Replace `OWNER` and `COMMIT_SHA` in its install step. The workflow
+has not been run on GitHub yet.
+
+## The report
+
+The HTML report is one self-contained page (inline CSS, no scripts, nothing loaded from
+elsewhere), so it opens offline and can be kept as a CI artifact. Its sections:
+
+1. **Verdict** and a **disclaimer**: the report states what the tool checked, not
+   whether the product complies with the CRA, and is not legal advice
+2. **Notices**, when the scan is incomplete, when the cache could not be used, or when
+   findings of unknown severity do not fail the chosen `--fail-on` threshold
+3. **Checks** C1 to C5, with their obligation theme and status
+4. **What to fix first**: per package, the one upgrade that fixes the most findings,
+   packages with KEV findings first; upgrades that cross a major version are flagged
+5. **Vulnerabilities**: every finding with its advisory, severity, CVSS score, fix and
+   up to two labelled links
+6. **Unpinned packages**, **Parse warnings** and **Scan errors**, each shown even when
+   empty, so nothing that was skipped is hidden
+7. **Components**: the SBOM inventory
+8. **Provenance**: scan date and time, tool version, input files, OSV.dev as the source,
+   the KEV catalogue version, cache use, and the build gate
+
+The JSON report has the same content, with `"report_format": 1` and every reference
+link. An excerpt from the same scan:
+
+```json
+{
+  "report_format": 1,
+  "project": "app",
+  "verdict": "NOT READY",
+  "complete": true,
+  "fail_on": "high",
+  "checks": [
+    {
+      "id": "C2",
+      "title": "Known exploited",
+      "obligation_theme": "Reporting of actively exploited vulnerabilities",
+      "status": "FAIL",
+      "details": "1 vulnerability on the CISA KEV list: GHSA-2m8v-572m-ff2v in systeminformation 5.3.0."
+    }
+  ],
+  "fix_first": [
+    {
+      "upgrade_to": "5.33.16",
+      "fixed": 12,
+      "findings": 12,
+      "kev_fixed": 1,
+      "kev_findings": 1,
+      "highest_severity": "CRITICAL",
+      "crosses_major": false,
+      "summary": "systeminformation 5.3.0: upgrade to 5.33.16. Fixes all 12 findings, including 1 finding on the CISA KEV list."
+    }
+  ]
+}
+```
+
+### Checks and verdict
+
+Each check is PASS, FAIL, or NOT CHECKED when the data it needs could not be fetched.
+
+| Check | What the tool tests | Obligation theme |
+|---|---|---|
+| C1 Component inventory | An SBOM could be generated and passes schema validation | Identify and document components (SBOM) |
+| C2 Known exploited | No dependency matches the CISA KEV list | Reporting of actively exploited vulnerabilities |
+| C3 Critical / high | No critical or high vulnerability that has a fixed version available | No known exploitable vulnerabilities; remediate without delay |
+| C4 Remaining vulnerabilities | No other known vulnerability: medium, low, unknown severity, or critical / high without a fix yet | Remediate without delay |
+| C5 Pinned versions | All Python dependencies pinned | Reproducible builds, traceable components |
+
+- **NOT READY**: C1, C2 or C3 fails
+- **ACTION NEEDED**: otherwise, if any check fails or is NOT CHECKED
+- **READY**: every check passes
+
+The obligation themes show which area of the Act a check relates to; they are not a
+legal assessment, and the report cites no article numbers.
+
+### Limits
+
+- Only `requirements.txt` and `package-lock.json` are read, and only at the top level of
+  the folder; `-r` includes are reported, not followed.
+- Unpinned Python requirements cannot be looked up, so their vulnerabilities are unknown.
+- Findings are only as complete as OSV.dev's data at the time of the scan.
+- "What to fix first" works from the fixed versions named in the advisories; it cannot
+  see a vulnerability that was introduced again later (decision D26).
+
+## Development
 
 ```bash
-ruff check . && ruff format --check .
+pytest --cov=craready                  # tests, with coverage
+ruff check . && ruff format --check .  # lint and formatting
 ```
+
+The tests never use the network or the real cache: a fixture in `tests/conftest.py`
+blocks the real HTTP client and redirects the cache for every test, and the run fails if
+the real cache file changed (decision D29). Sample dependency files, fixture projects and
+recorded OSV.dev and CISA KEV responses live in `tests/fixtures/`; see
+[`tests/fixtures/README.md`](tests/fixtures/README.md). The official CycloneDX 1.5 schemas
+ship with the tool in `src/craready/schemas/`, with their source, version and licence.
 
 ## Planned work
 
-Agreed for a later day of the current plan:
+Agreed for Day 4 of the current plan (specification, sections 7 and 8):
 
-- **Day 3:** full usage documentation in this README.
+- Run the evaluation on real projects and record it in `docs/evaluation.md`.
+- Write `docs/architecture.md`.
 
 ## Future work
 
