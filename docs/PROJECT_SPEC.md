@@ -75,6 +75,11 @@ Verdict rules:
 - **ACTION NEEDED**: C4 has findings, or C5 fails
 - **READY**: everything passes
 
+> Note: C4 is widened and renamed "Remaining vulnerabilities" so that unfixed critical or
+> high findings and findings of unknown severity are covered; see `docs/decisions.md` D21.
+> Checks can also be NOT CHECKED when data is missing, which gives at most ACTION NEEDED;
+> see D22.
+
 ## 5. Architecture
 
 ```

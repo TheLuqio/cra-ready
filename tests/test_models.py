@@ -5,6 +5,7 @@ import pytest
 
 from craready.models import (
     CheckResult,
+    CheckStatus,
     Component,
     Ecosystem,
     Finding,
@@ -76,7 +77,13 @@ def test_parse_result_defaults_to_no_warnings() -> None:
 def test_scan_result_holds_all_parts() -> None:
     component = Component("requests", "2.31.0", Ecosystem.PYPI, is_direct=True)
     finding = Finding(component, make_vulnerability(), in_kev=True)
-    check = CheckResult("C2", passed=False, details="1 dependency is on the KEV list")
+    check = CheckResult(
+        "C2",
+        "Known exploited",
+        "Reporting of actively exploited vulnerabilities",
+        CheckStatus.FAIL,
+        "1 vulnerability is on the CISA KEV list",
+    )
     warning = ParseWarning(line=3, message="could not parse line")
 
     result = ScanResult(

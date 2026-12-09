@@ -7,11 +7,13 @@ from craready.models import Component, Ecosystem, Finding, KevCatalog, Severity,
 from craready.osv_records import merge_duplicates, vulnerability_from_osv
 from craready.scoring import (
     count_by_severity,
+    failing_findings,
     has_fix,
     mark_kev,
     meets_threshold,
     rank_findings,
     score_findings,
+    unknown_findings,
     upgrade_target,
 )
 
@@ -232,3 +234,47 @@ def test_counts_on_recorded_data() -> None:
 )
 def test_meets_threshold(severity: Severity, threshold: Severity, expected: bool) -> None:
     assert meets_threshold(severity, threshold) is expected
+
+
+# --- The --fail-on gate (decision D20) ---
+
+
+@pytest.mark.parametrize(
+    ("severity", "threshold", "fails"),
+    [
+        (Severity.CRITICAL, Severity.HIGH, True),
+        (Severity.HIGH, Severity.HIGH, True),
+        (Severity.MEDIUM, Severity.HIGH, False),
+        (Severity.LOW, Severity.MEDIUM, False),
+        (Severity.UNKNOWN, Severity.MEDIUM, True),  # strict threshold: unrated fails
+        (Severity.UNKNOWN, Severity.LOW, True),
+        (Severity.UNKNOWN, Severity.HIGH, False),  # only warned about in the report
+        (Severity.UNKNOWN, Severity.CRITICAL, False),
+    ],
+)
+def test_failing_findings_by_severity(severity: Severity, threshold: Severity, fails: bool) -> None:
+    candidate = finding(severity=severity)
+
+    assert failing_findings([candidate], threshold) == ((candidate,) if fails else ())
+
+
+@pytest.mark.parametrize("severity", [Severity.LOW, Severity.UNKNOWN])
+def test_kev_finding_always_fails(severity: Severity) -> None:
+    exploited = finding(severity=severity, in_kev=True)
+
+    assert failing_findings([exploited], Severity.CRITICAL) == (exploited,)
+
+
+def test_failing_findings_keep_their_order() -> None:
+    first = finding("SYNTHETIC-1", severity=Severity.CRITICAL)
+    passing = finding("SYNTHETIC-2", severity=Severity.LOW)
+    second = finding("SYNTHETIC-3", severity=Severity.HIGH)
+
+    assert failing_findings([first, passing, second], Severity.HIGH) == (first, second)
+
+
+def test_unknown_findings_are_listed() -> None:
+    unrated = finding("SYNTHETIC-1", severity=Severity.UNKNOWN)
+    rated = finding("SYNTHETIC-2", severity=Severity.HIGH)
+
+    assert unknown_findings([rated, unrated]) == (unrated,)

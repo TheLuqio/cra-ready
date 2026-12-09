@@ -1,4 +1,4 @@
-"""Mark, rank and count findings. Pure: no network, no files. See docs/decisions.md D19.
+"""Mark, rank, count and gate findings. Pure: no network, no files. See D19 and D20.
 
 Severity itself is computed earlier, in osv_records.py (D13, D14).
 """
@@ -96,3 +96,24 @@ def count_by_severity(findings: Iterable[Finding]) -> dict[Severity, int]:
 def meets_threshold(severity: Severity, threshold: Severity) -> bool:
     """True if `severity` is at least `threshold`. UNKNOWN never meets a threshold."""
     return severity is not Severity.UNKNOWN and severity.rank >= threshold.rank
+
+
+def failing_findings(findings: Iterable[Finding], threshold: Severity) -> tuple[Finding, ...]:
+    """Findings that fail the build for `--fail-on threshold` (decision D20).
+
+    A KEV finding always fails. A rated finding fails if it meets the threshold. An UNKNOWN
+    finding fails only when the threshold is MEDIUM or lower.
+    """
+    unknown_fails = threshold.rank <= Severity.MEDIUM.rank
+    return tuple(
+        f
+        for f in findings
+        if f.in_kev
+        or meets_threshold(f.vulnerability.severity, threshold)
+        or (unknown_fails and f.vulnerability.severity is Severity.UNKNOWN)
+    )
+
+
+def unknown_findings(findings: Iterable[Finding]) -> tuple[Finding, ...]:
+    """Findings without any severity information, for the report's warning (decision D20)."""
+    return tuple(f for f in findings if f.vulnerability.severity is Severity.UNKNOWN)

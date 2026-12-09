@@ -41,6 +41,14 @@ class Verdict(StrEnum):
     NOT_READY = "NOT READY"
 
 
+class CheckStatus(StrEnum):
+    """NOT_CHECKED: the data needed for the check was not available (decision D22)."""
+
+    PASS = "PASS"
+    FAIL = "FAIL"
+    NOT_CHECKED = "NOT CHECKED"
+
+
 _PURL_TYPES = {Ecosystem.PYPI: "pypi", Ecosystem.NPM: "npm"}
 
 
@@ -126,8 +134,12 @@ class KevCatalog:
 
 @dataclass(frozen=True)
 class CheckResult:
+    """One CRA readiness check. `title` and `obligation_theme` use the specification's wording."""
+
     check_id: str
-    passed: bool
+    title: str
+    obligation_theme: str
+    status: CheckStatus
     details: str
 
 

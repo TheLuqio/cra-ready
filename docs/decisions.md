@@ -313,3 +313,40 @@ One short entry per decision: what was decided, why, and what else was considere
   every gate silently), or UNKNOWN always fails (makes `high` and `critical` too strict to
   use), or KEV findings follow the threshold like any other (a LOW-rated KEV finding would
   pass `--fail-on high` although the verdict is NOT READY).
+  Implemented as `failing_findings()` and `unknown_findings()` in `scoring.py`.
+
+## D21. Check C4 covers every finding that C3 does not
+
+- **Decision:** C4 is named "Remaining vulnerabilities" instead of "Medium / low". It fails
+  when there is any MEDIUM, LOW or UNKNOWN finding, or any CRITICAL or HIGH finding with no
+  fixed version available. Its details count each of these groups separately. C3 is
+  unchanged: CRITICAL or HIGH findings with a fix available.
+- **Reason:** The spec's C3 covers only fixable serious findings and C4 only medium and
+  low ones, so a project with an unfixed critical vulnerability, or an unrated one, would
+  pass every check and be READY. With this change every finding is covered by exactly one
+  of C3 and C4, so READY really means no known vulnerability at all. The new name says
+  what the check now covers. An unfixed critical finding gives ACTION NEEDED rather than
+  NOT READY, because the spec ties NOT READY to fixes that are available but not applied.
+- **Alternative considered:** Keep the spec's C4 (leaves the gap above), or make unfixed
+  critical findings fail C3 (contradicts the spec's wording of C3 and gives the user a
+  NOT READY verdict that no upgrade can resolve).
+
+## D22. Checks have three states, and missing data is never a pass
+
+- **Decision:** Each check is PASS, FAIL or NOT CHECKED (`CheckStatus`). A check is NOT
+  CHECKED when the data it needs is missing: C2 when the KEV list could not be loaded or
+  the OSV data is incomplete, and C2 to C4 when the OSV data is incomplete. A confirmed
+  problem is FAIL even when other data is missing. C1 and C5 need no network, so they are
+  always PASS or FAIL. The verdict is NOT READY if C1, C2 or C3 fails; otherwise ACTION
+  NEEDED if any check fails or is NOT CHECKED; otherwise READY. Each `CheckResult` carries
+  the spec's title and obligation theme, so reports show the same wording everywhere.
+  Parse warnings do not change any status; C1's details count the skipped lines and the
+  report lists them in their own section.
+- **Reason:** A plain pass/fail cannot express "not checked", and treating it as a pass
+  would let an offline or failed scan show READY. Keeping confirmed problems as FAIL
+  means one failed request cannot hide a KEV finding that was found. Parse warnings often
+  come from harmless lines such as `-e .` (the project itself), so failing C1 for them
+  would mostly cause false alarms.
+- **Alternative considered:** `passed: bool` plus a scan-level "incomplete" flag (the
+  report could not show which checks were affected), or failing checks that could not run
+  (would claim a problem that was never found).

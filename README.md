@@ -12,22 +12,24 @@ Design decisions: [`docs/decisions.md`](docs/decisions.md).
 
 ## Status
 
-Work in progress (Day 2 of 4). Done so far:
+Work in progress (Day 3 of 4). Done so far:
 
 - Project setup (`pyproject.toml`, src layout)
 - Data models (`src/craready/models.py`)
 - `requirements.txt` parser (`src/craready/parsers/requirements_txt.py`)
 - `package-lock.json` parser, lockfile v2 and v3 (`src/craready/parsers/npm_lock.py`)
-- CycloneDX 1.5 SBOM generation (`src/craready/sbom.py`), validated in the tests against
-  the official schema
+- CycloneDX 1.5 SBOM generation and validation against the official schema, which ships
+  with the tool (`src/craready/sbom.py`)
 - SQLite response cache with 24-hour expiry (`src/craready/cache.py`)
 - OSV record conversion: severity from CVSS v3/v4 or the advisory label, fixed versions,
   and merging of duplicate advisories (`src/craready/osv_records.py`)
 - OSV.dev client with batching, pagination, caching and one retry on network errors
   (`src/craready/osv_client.py`, `src/craready/fetch.py`)
 - CISA KEV catalogue loader with caching (`src/craready/kev.py`)
-- Scoring: KEV marking, fix availability, ranking, counts and severity thresholds
-  (`src/craready/scoring.py`)
+- Scoring: KEV marking, fix availability, ranking, counts, severity thresholds and the
+  `--fail-on` rules (`src/craready/scoring.py`)
+- CRA readiness checks C1-C5 with PASS / FAIL / NOT CHECKED, and the verdict
+  (`src/craready/cra_checks.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 
