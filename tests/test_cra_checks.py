@@ -230,8 +230,18 @@ def test_c5_ignores_npm_components() -> None:
 # --- Verdict ---
 
 
-def test_incomplete_scan_is_never_ready() -> None:
-    assert verdict(checks(complete=False).values()) is Verdict.ACTION_NEEDED
+def test_failed_osv_lookup_without_findings_is_action_needed_not_ready() -> None:
+    # The OSV lookup failed and found nothing: "no findings" must not read as "no problems".
+    results = checks([], complete=False)
+
+    assert status(results) == {
+        "C1": "PASS",
+        "C2": "NOT CHECKED",
+        "C3": "NOT CHECKED",
+        "C4": "NOT CHECKED",
+        "C5": "PASS",
+    }
+    assert verdict(results.values()) is Verdict.ACTION_NEEDED
 
 
 def test_missing_kev_list_alone_gives_action_needed() -> None:

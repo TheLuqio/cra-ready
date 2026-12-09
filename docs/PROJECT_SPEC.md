@@ -120,7 +120,8 @@ module may import `fetch.py`. See D16 in `docs/decisions.md`.)*
 - `Vulnerability`: id, aliases (CVE ids), summary, severity label, cvss_score,
   fixed_versions, references
 - `Finding`: component + vulnerability + in_kev flag
-- `CheckResult`: check id, passed, details
+- `CheckResult`: check id, passed, details *(Changed: a status of PASS, FAIL or NOT CHECKED
+  replaces `passed`, and the title and obligation theme are included. See D22.)*
 - `ScanResult`: project name, components, findings, checks, verdict, scanned_at
 
 ## 6. Repository layout
