@@ -108,6 +108,7 @@ def test_json_structure() -> None:
         "disclaimer",
         "fail_on",
         "unknown_severity_warning",
+        "notices",
         "checks",
         "fix_first",
         "severity_counts",
@@ -608,3 +609,14 @@ def test_fix_first_in_json(node_app: ScanResult) -> None:
 
 def test_fix_first_without_findings() -> None:
     assert "Nothing to fix: no known vulnerabilities were found." in render_html(result_for())
+
+
+def test_notices_are_shown_in_both_formats() -> None:
+    result = result_for(notices=("The cache file could not be opened.",))
+
+    assert report_data(result)["notices"] == ["The cache file could not be opened."]
+    assert (
+        '<div class="box warning"><strong>Notice.</strong> '
+        "The cache file could not be opened.</div>"
+    ) in render_html(result)
+    assert "<strong>Notice.</strong>" not in render_html(result_for())

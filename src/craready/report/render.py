@@ -54,6 +54,7 @@ def report_data(result: ScanResult, fail_on: Severity | None = None) -> dict[str
         "disclaimer": DISCLAIMER,
         "fail_on": fail_on.value.lower() if fail_on else None,  # as typed: --fail-on high
         "unknown_severity_warning": _unknown_warning(result.findings, fail_on),
+        "notices": list(result.notices),
         "checks": [
             {
                 "id": check.check_id,

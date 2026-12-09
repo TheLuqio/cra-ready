@@ -38,6 +38,9 @@ Work in progress (Day 3 of 4). Done so far:
   is self-contained: inline CSS, no scripts, nothing loaded from elsewhere
 - "What to fix first": per package, the one upgrade that fixes the most findings
   (`src/craready/remediation.py`)
+- Command line: `craready scan PATH [--format html|json] [--fail-on critical|high|medium]
+  [--output-dir DIR]`, with exit codes 0-3 (see `craready scan --help`) and a fallback
+  to an in-memory cache when the cache file cannot be used (`src/craready/cli.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 
@@ -76,9 +79,8 @@ ruff check . && ruff format --check .
 
 Agreed for a later day of the current plan:
 
-- **Day 3, CLI:** if the cache file cannot be opened (for example it is corrupt and
-  `ResponseCache` raises `sqlite3.DatabaseError`), scan without a cache and add a warning
-  to the report.
+- **Day 3:** a CI workflow for the tool, an example workflow that uses it as a build gate,
+  and full usage documentation in this README.
 
 ## Future work
 

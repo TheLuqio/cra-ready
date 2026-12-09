@@ -20,17 +20,28 @@ _CREATE_TABLE = """
 
 
 class ResponseCache:
-    """Key-value store of JSON values that expire after `max_age_seconds`."""
+    """Key-value store of JSON values that expire after `max_age_seconds`.
+
+    With `path=None` the store lives in memory and is lost on close: the fallback when the
+    cache file cannot be used. Opening a damaged file raises `sqlite3.Error` or `OSError`.
+    """
 
     def __init__(
         self,
-        path: Path,
+        path: Path | None,
         max_age_seconds: float = CACHE_MAX_AGE_SECONDS,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(path)
-        self._connection.execute(_CREATE_TABLE)
+        if path is None:
+            self._connection = sqlite3.connect(":memory:")
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self._connection = sqlite3.connect(path)
+        try:
+            self._connection.execute(_CREATE_TABLE)
+        except sqlite3.Error:
+            self._connection.close()
+            raise
         self._max_age_seconds = max_age_seconds
         self._clock = clock
         self.hits = 0  # values returned from the cache, for the report's provenance

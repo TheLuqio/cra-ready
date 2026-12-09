@@ -183,7 +183,11 @@ class Provenance:
 
 @dataclass(frozen=True)
 class ScanResult:
-    """Everything a report needs. A non-empty `errors` means the scan is incomplete."""
+    """Everything a report needs. A non-empty `errors` means the scan is incomplete.
+
+    `notices` are things the reader should know that do not make the results incomplete,
+    such as the cache file being unusable.
+    """
 
     project_name: str
     components: tuple[Component, ...]
@@ -194,6 +198,7 @@ class ScanResult:
     provenance: Provenance
     warnings: tuple[ParseWarning, ...] = ()
     errors: tuple[str, ...] = ()
+    notices: tuple[str, ...] = ()
 
     @property
     def is_complete(self) -> bool:

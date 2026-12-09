@@ -46,6 +46,7 @@ A command-line tool that scans a project's dependency files and produces:
 - Local SQLite cache for API responses (24-hour expiry) so repeated scans are fast
 - HTML report via Jinja2, plus a JSON report for machines
 - CLI: `craready scan <path> [--format html|json] [--fail-on critical|high|medium]`
+  *(Changed: adds `--output-dir DIR` and exit codes 0-3. See D27 in `docs/decisions.md`.)*
 - GitHub Actions: CI for the tool itself, and an example workflow that uses it as a gate
 
 ### Out of scope (future work)

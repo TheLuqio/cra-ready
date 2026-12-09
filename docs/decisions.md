@@ -457,3 +457,37 @@ One short entry per decision: what was decided, why, and what else was considere
   current major version.
 - **Alternative considered:** suggest the highest fixed version (often a bigger upgrade
   than needed), or one line per finding (repeats the findings table).
+
+## D27. Command line, output files and exit codes
+
+- **Decision:** `craready scan PATH [--format html|json] [--fail-on critical|high|medium]
+  [--output-dir DIR]`. The report format defaults to `html` and the output folder to the
+  current one, which is created if needed. Every finished scan writes `sbom.cdx.json`
+  and `report.html` or `report.json` (UTF-8, LF line endings), and prints a short plain
+  text summary: verdict, counts, checks, file paths, warnings and the gate result.
+  Exit codes, also listed in `craready scan --help`:
+
+  | Code | Meaning |
+  |---|---|
+  | 0 | Scan finished; no `--fail-on`, or nothing meets it |
+  | 1 | `--fail-on` triggered (D20): a KEV finding, or one at or above the threshold |
+  | 2 | Invalid usage or input: bad arguments, no dependency file, an unreadable or unsupported file, a `ParseError`, or output files that cannot be written |
+  | 3 | `--fail-on` given and the scan is incomplete; 1 wins if both apply |
+
+  Without `--fail-on` an incomplete scan exits with 0, and the console and the report
+  both say it is incomplete. Error messages go to standard error. Input errors are found
+  before any request is sent, and nothing is written.
+  - **Cache file that cannot be used:** if opening it raises `sqlite3.Error` or
+    `OSError` (for example a damaged file), the scan uses an in-memory cache instead,
+    leaves the file untouched, and adds a notice to the console and the report. The
+    results are still complete, so this does not change the verdict or the exit code.
+  - **`--output-dir`** is not in the spec; without it the files could only ever be
+    written into the folder the tool runs from.
+- **Reason:** 2 is the code Typer and Click already use for bad arguments, so all
+  invalid usage shares one code, distinct from the two outcomes a CI pipeline acts on: 1
+  means confirmed problems, 3 means the tool could not check everything. Writing the
+  files before exiting means a failed gate still leaves the report to look at.
+- **Alternative considered:** exit 0 for incomplete scans with `--fail-on` (a failed
+  lookup would pass the gate, the understating failure D14 and D20 avoid), or one
+  non-zero code for every failure (CI could not tell "fix your dependencies" from "try
+  again later").

@@ -137,3 +137,20 @@ def test_close_releases_the_connection(tmp_path: Path) -> None:
 
     with pytest.raises(sqlite3.ProgrammingError):
         cache.get("key")
+
+
+def test_in_memory_cache_works_and_is_not_kept(tmp_path: Path) -> None:
+    with ResponseCache(None) as memory:
+        memory.set("key", [1, 2])
+        assert memory.get("key") == [1, 2]
+
+    with ResponseCache(None) as fresh:
+        assert fresh.get("key") is None
+
+
+def test_damaged_cache_file_raises_on_open(tmp_path: Path) -> None:
+    damaged = tmp_path / "cache.sqlite3"
+    damaged.write_bytes(b"this is not an SQLite database, just some text" * 20)
+
+    with pytest.raises(sqlite3.DatabaseError):
+        ResponseCache(damaged)

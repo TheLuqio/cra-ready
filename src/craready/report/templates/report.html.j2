@@ -53,6 +53,10 @@
 </div>
 {% endif %}
 
+{% for notice in report.notices %}
+<div class="box warning"><strong>Notice.</strong> {{ notice }}</div>
+{% endfor %}
+
 {% if report.unknown_severity_warning %}
 <div class="box warning">
   <strong>Findings without a severity rating.</strong> {{ report.unknown_severity_warning.message }}
