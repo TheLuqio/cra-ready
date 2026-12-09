@@ -305,6 +305,14 @@ def test_html_shows_verdict_disclaimer_and_checks(node_app: ScanResult) -> None:
     assert "On the CISA KEV list" in html
 
 
+def test_advisory_ids_do_not_wrap(node_app: ScanResult) -> None:
+    html = render_html(node_app)
+
+    assert ".id { white-space: nowrap; word-break: normal; }" in html
+    assert '<code class="id">GHSA-2m8v-572m-ff2v</code>' in html
+    assert '<span class="id">CVE-2021-21315</span>' in html
+
+
 def test_disclaimer_comes_before_the_results() -> None:
     html = render_html(result_for())
 

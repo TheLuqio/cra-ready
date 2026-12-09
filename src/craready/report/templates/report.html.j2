@@ -17,6 +17,7 @@
   th, td { border: 1px solid #ccc; padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
   th { background: #f2f2f2; }
   code { font-size: 0.88rem; word-break: break-all; }
+  .id { white-space: nowrap; word-break: normal; }  /* advisory ids never break mid-id */
   .meta { color: #555; margin-top: 0; }
   .verdict { display: inline-block; font-size: 1.3rem; font-weight: bold; padding: 0.4rem 0.9rem; border-radius: 4px; border: 2px solid; }
   .verdict.ready { background: #e6f4ea; border-color: #1e7b34; color: #145224; }
@@ -89,8 +90,8 @@
   <tr>
     <td>{{ finding.package.name }} {{ finding.package.version }}<br><small>{{ finding.package.ecosystem }}{{ ", direct" if finding.package.direct else ", indirect" }}</small></td>
     <td>
-      <code>{{ finding.id }}</code>
-      {% if finding.aliases %}<br><small>{{ finding.aliases | join(", ") }}</small>{% endif %}
+      <code class="id">{{ finding.id }}</code>
+      {% if finding.aliases %}<br><small>{% for alias in finding.aliases %}<span class="id">{{ alias }}</span>{{ ", " if not loop.last }}{% endfor %}</small>{% endif %}
       {% if finding.in_kev %}<br><span class="kev">On the CISA KEV list</span>{% endif %}
     </td>
     <td>
