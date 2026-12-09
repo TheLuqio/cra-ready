@@ -476,7 +476,8 @@ One short entry per decision: what was decided, why, and what else was considere
 
   Without `--fail-on` an incomplete scan exits with 0, and the console and the report
   both say it is incomplete. Error messages go to standard error. Input errors are found
-  before any request is sent, and nothing is written.
+  before the cache is opened and before any request is sent, so nothing is written, not
+  even the cache file.
   - **Cache file that cannot be used:** if opening it raises `sqlite3.Error` or
     `OSError` (for example a damaged file), the scan uses an in-memory cache instead,
     leaves the file untouched, and adds a notice to the console and the report. The
@@ -518,3 +519,21 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** pin to version tags such as `@v7` (simpler, but the code
   behind a tag can change), or let Dependabot manage the pins (worth adding once the
   repository is on GitHub; listed under Future work).
+
+## D29. Tests never touch the real cache or the real network
+
+- **Decision:** an automatic fixture in `tests/conftest.py` applies to every test: it
+  points the default cache path at a temporary file and replaces `make_client()` with a
+  client that refuses every request by raising `RealNetworkBlocked`. Tests that need
+  answers pass in the fakes from `tests/fakes.py`, as before. A session-wide check
+  records the size and modification time of the real cache file
+  (`~/.cache/craready/cache.sqlite3`) before the run and fails the run if they changed.
+- **Reason:** before this, only the CLI tests that used the fake servers redirected the
+  cache, by convention. A new CLI test that forgot them would have written to the
+  user's cache and sent real requests. `RealNetworkBlocked` is deliberately not an
+  `httpx` error: otherwise `fetch.py` would treat it as a network failure, retry it, and
+  the test would see a quiet "incomplete" result instead of an error.
+- **Alternative considered:** redirect the cache only in the tests that need it (the
+  old convention, easy to forget), or set the home folder through an environment
+  variable (the cache path is computed when `config.py` is imported, so it would have
+  to happen before any import).

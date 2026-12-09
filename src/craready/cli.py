@@ -24,7 +24,7 @@ from craready.config import (
 from craready.fetch import make_client
 from craready.models import ScanOutput, ScanResult, Severity
 from craready.report.render import render_html, render_json
-from craready.scanner import InputError, scan_project
+from craready.scanner import InputError, find_inputs, scan_project
 from craready.scoring import count_by_severity, failing_findings, unknown_findings
 
 # "\b" stops Click from rewrapping the table into one paragraph.
@@ -166,6 +166,7 @@ def _gate_lines(result: ScanResult, threshold: Severity, code: int) -> list[str]
 
 
 def _run_scan(path: Path) -> ScanOutput:
+    find_inputs(path)  # fail on bad input before the cache file is created or opened
     cache, notice = _open_cache()
     with cache, make_client() as client:
         output = scan_project(path, client, cache, sleep=_pause)
