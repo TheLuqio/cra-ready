@@ -145,6 +145,7 @@ cra-ready/
 │   ├── scoring.py
 │   ├── cra_checks.py
 │   ├── scanner.py          # (added: the scan pipeline, see D23)
+│   ├── remediation.py      # (added: "What to fix first", see D26)
 │   └── report/
 │       ├── render.py
 │       └── templates/report.html.j2

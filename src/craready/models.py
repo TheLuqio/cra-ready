@@ -138,6 +138,23 @@ class KevCatalog:
 
 
 @dataclass(frozen=True)
+class FixAdvice:
+    """The one upgrade that fixes the most findings of a package (decision D26).
+
+    `upgrade_to` is None when no fixed version is known for any of its findings.
+    """
+
+    component: Component
+    upgrade_to: str | None
+    fixed: int
+    findings: int
+    kev_fixed: int
+    kev_findings: int
+    highest_severity: Severity
+    crosses_major: bool
+
+
+@dataclass(frozen=True)
 class CheckResult:
     """One CRA readiness check. `title` and `obligation_theme` use the specification's wording."""
 

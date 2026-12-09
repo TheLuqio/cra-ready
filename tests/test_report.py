@@ -13,6 +13,7 @@ from craready.models import (
     Component,
     Ecosystem,
     Finding,
+    FixAdvice,
     KevCatalog,
     ParseWarning,
     Provenance,
@@ -23,6 +24,7 @@ from craready.models import (
 from craready.report.render import (
     DISCLAIMER,
     cache_summary,
+    fix_summary,
     render_html,
     render_json,
     report_data,
@@ -106,6 +108,7 @@ def test_json_structure() -> None:
         "fail_on",
         "unknown_severity_warning",
         "checks",
+        "fix_first",
         "severity_counts",
         "findings",
         "unpinned_components",
@@ -473,3 +476,82 @@ def test_html_is_self_contained(node_app: ScanResult) -> None:
         '<meta http-equiv="Content-Security-Policy" '
         "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
     ) in html
+
+
+# --- What to fix first (decision D26) ---
+
+
+def advice(**changes: object) -> FixAdvice:
+    base = FixAdvice(
+        component=Component("urllib3", "1.26.4", Ecosystem.PYPI, is_direct=True),
+        upgrade_to="1.26.18",
+        fixed=3,
+        findings=3,
+        kev_fixed=0,
+        kev_findings=0,
+        highest_severity=Severity.HIGH,
+        crosses_major=False,
+    )
+    return replace(base, **changes)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("changes", "line"),
+    [
+        ({}, "urllib3 1.26.4: upgrade to 1.26.18. Fixes all 3 findings."),
+        (
+            {"fixed": 1, "findings": 1},
+            "urllib3 1.26.4: upgrade to 1.26.18. Fixes its only finding.",
+        ),
+        ({"fixed": 2}, "urllib3 1.26.4: upgrade to 1.26.18. Fixes 2 of 3 findings."),
+        (
+            {"kev_fixed": 1, "kev_findings": 1},
+            "urllib3 1.26.4: upgrade to 1.26.18. Fixes all 3 findings, "
+            "including 1 finding on the CISA KEV list.",
+        ),
+        (
+            {"fixed": 2, "kev_findings": 1},
+            "urllib3 1.26.4: upgrade to 1.26.18. Fixes 2 of 3 findings. "
+            "It does not fix 1 finding on the CISA KEV list.",
+        ),
+        (
+            {"upgrade_to": "2.8.0", "crosses_major": True},
+            "urllib3 1.26.4: upgrade to 2.8.0. Fixes all 3 findings. "
+            "Major version change (1.x to 2.x): check for breaking changes.",
+        ),
+        (
+            {"upgrade_to": None, "fixed": 0, "findings": 2},
+            "urllib3 1.26.4: no fixed version is known yet for its 2 findings; "
+            "monitor or mitigate.",
+        ),
+    ],
+)
+def test_fix_summary(changes: dict[str, object], line: str) -> None:
+    assert fix_summary(advice(**changes)) == line
+
+
+def test_fix_first_section_follows_the_checks(node_app: ScanResult) -> None:
+    html = render_html(node_app)
+    section = html[
+        html.index("<h2>What to fix first</h2>") : html.index("<h2>Vulnerabilities</h2>")
+    ]
+
+    assert html.index("<h2>Checks</h2>") < html.index("<h2>What to fix first</h2>")
+    assert section.count("<li>") == 2
+    assert section.index("systeminformation 5.3.0") < section.index("lodash 4.17.15")
+    assert (
+        "<li>systeminformation 5.3.0: upgrade to 5.33.16. Fixes all 12 findings, "
+        "including 1 finding on the CISA KEV list.</li>"
+    ) in section
+
+
+def test_fix_first_in_json(node_app: ScanResult) -> None:
+    first = report_data(node_app)["fix_first"][0]
+
+    assert first["package"]["name"] == "systeminformation"
+    assert (first["upgrade_to"], first["fixed"], first["kev_fixed"]) == ("5.33.16", 12, 1)
+    assert first["summary"].startswith("systeminformation 5.3.0: upgrade to 5.33.16.")
+
+
+def test_fix_first_without_findings() -> None:
+    assert "Nothing to fix: no known vulnerabilities were found." in render_html(result_for())

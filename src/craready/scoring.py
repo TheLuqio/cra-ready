@@ -46,7 +46,7 @@ def has_fix(finding: Finding) -> bool:
 
 
 def _is_newer(candidate: str, installed: str | None) -> bool:
-    parsed_candidate, parsed_installed = _parse(candidate), _parse(installed)
+    parsed_candidate, parsed_installed = parse_version(candidate), parse_version(installed)
     if parsed_candidate is None or parsed_installed is None:
         return True
     return parsed_candidate > parsed_installed
@@ -54,11 +54,12 @@ def _is_newer(candidate: str, installed: str | None) -> bool:
 
 def _sort_key(version: str) -> tuple[int, Version | None, str]:
     """Sort comparable versions first, in version order, then the others by text."""
-    parsed = _parse(version)
+    parsed = parse_version(version)
     return (0, parsed, "") if parsed is not None else (1, None, version)
 
 
-def _parse(version: str | None) -> Version | None:
+def parse_version(version: str | None) -> Version | None:
+    """The version as a `packaging` Version, or None if it is missing or not comparable."""
     if version is None:
         return None
     try:

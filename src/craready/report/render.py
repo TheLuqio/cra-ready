@@ -12,7 +12,8 @@ from urllib.parse import urlsplit
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from craready.config import CACHE_MAX_AGE_SECONDS, TOOL_NAME
-from craready.models import Component, Finding, Provenance, ScanResult, Severity
+from craready.models import Component, Finding, FixAdvice, Provenance, ScanResult, Severity
+from craready.remediation import what_to_fix_first
 from craready.scoring import count_by_severity, unknown_findings, upgrade_target
 
 # Increase when the JSON structure changes in a way that could break its readers.
@@ -63,6 +64,7 @@ def report_data(result: ScanResult, fail_on: Severity | None = None) -> dict[str
             }
             for check in result.checks
         ],
+        "fix_first": [_fix_advice(advice) for advice in what_to_fix_first(result.findings)],
         "severity_counts": {s.value: n for s, n in count_by_severity(result.findings).items()},
         "findings": [_finding(f) for f in result.findings],
         "unpinned_components": [_component(c) for c in result.components if c.version is None],
@@ -94,6 +96,49 @@ def _finding(finding: Finding) -> dict[str, Any]:
         "upgrade_to": upgrade_target(finding),
         "references": list(vulnerability.references),
     }
+
+
+def _fix_advice(advice: FixAdvice) -> dict[str, Any]:
+    return {
+        "package": _component(advice.component),
+        "upgrade_to": advice.upgrade_to,
+        "fixed": advice.fixed,
+        "findings": advice.findings,
+        "kev_fixed": advice.kev_fixed,
+        "kev_findings": advice.kev_findings,
+        "highest_severity": advice.highest_severity.value,
+        "crosses_major": advice.crosses_major,
+        "summary": fix_summary(advice),
+    }
+
+
+def fix_summary(advice: FixAdvice) -> str:
+    """One line of the "What to fix first" section."""
+    package = f"{advice.component.name} {advice.component.version}"
+    if advice.upgrade_to is None:
+        found = _plural(advice.findings, "finding", "findings")
+        return f"{package}: no fixed version is known yet for its {found}; monitor or mitigate."
+
+    if advice.fixed == advice.findings:
+        scope = "its only finding" if advice.findings == 1 else f"all {advice.findings} findings"
+    else:
+        scope = f"{advice.fixed} of {advice.findings} findings"
+    line = f"{package}: upgrade to {advice.upgrade_to}. Fixes {scope}"
+
+    if advice.kev_fixed:
+        line += (
+            f", including {_plural(advice.kev_fixed, 'finding', 'findings')} on the CISA KEV list"
+        )
+    line += "."
+    kev_left = advice.kev_findings - advice.kev_fixed
+    if kev_left:
+        left = _plural(kev_left, "finding", "findings")
+        line += f" It does not fix {left} on the CISA KEV list."
+    if advice.crosses_major:
+        installed = (advice.component.version or "").split(".")[0]
+        target = advice.upgrade_to.split(".")[0]
+        line += f" Major version change ({installed}.x to {target}.x): check for breaking changes."
+    return line
 
 
 def _component(component: Component) -> dict[str, Any]:

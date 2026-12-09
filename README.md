@@ -36,6 +36,8 @@ Work in progress (Day 3 of 4). Done so far:
 - JSON and HTML reports (`src/craready/report/`): verdict, disclaimer, checks, findings,
   unpinned packages, parse warnings, scan errors, components and provenance. The HTML page
   is self-contained: inline CSS, no scripts, nothing loaded from elsewhere
+- "What to fix first": per package, the one upgrade that fixes the most findings
+  (`src/craready/remediation.py`)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 
@@ -84,3 +86,6 @@ Ideas outside the current scope (see also section 3 of the specification):
 
 - Follow `-r` / `--requirement` includes in `requirements.txt` (see decision D8).
 - Add the dependency graph (which package depends on which) to the SBOM (see decision D10).
+- "What to fix first": also suggest the best upgrade that stays on the current major
+  version, when the best overall one crosses a major version (for urllib3 1.26.4 the
+  best is 2.8.0, which fixes all 11 findings; staying on 1.26 fixes 4 of them).

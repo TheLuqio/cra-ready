@@ -424,3 +424,33 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** separate code for each format (they would drift apart), or
   a report that loads a CSS framework or scripts from a CDN (needs a network connection,
   and gives a third party a way into the page).
+
+## D26. "What to fix first": one upgrade per package
+
+- **Decision:** the report gets a "What to fix first" section, right under the checks.
+  The pure function `remediation.what_to_fix_first(findings)` gives one line per package
+  with findings: the single upgrade target that fixes the most of them, how many it
+  fixes, whether findings on the CISA KEV list are among them, and whether the target
+  crosses a major version. Packages with KEV findings come first, then by their most
+  severe finding, then by number of findings, then by name.
+  - **Candidates** are the fixed versions named in the package's advisories that are
+    newer than the installed version. When two fix the same number of findings, the
+    lower one is suggested, as the smaller upgrade.
+  - **When a version fixes a finding:** advisories can name one fix per release line,
+    such as urllib3's 1.26.18 and 2.0.7. If one of the fixes is on the target's own line
+    (same major.minor), the target must be at least that fix; otherwise it must be at
+    least one fix newer than the installed version. So 2.0.6 does not count as fixed by
+    the 1.26.18 fix, but 2.8.0 counts as fixed by the 2.0.7 one.
+  - Versions that `packaging` cannot compare are skipped. The suggested version keeps
+    the advisory's spelling (npm `1.1.0-beta.1`, not `1.1.0b1`).
+- **Reason:** the findings table lists each vulnerability separately, which does not
+  say what to do; one upgrade per package does, and puts the actively exploited
+  problems first. Flagging major-version changes warns about likely breaking changes.
+  The release-line rule is needed because the recorded urllib3 data has fixes on two
+  lines, and the simpler "at least one newer fix" rule would wrongly call 2.0.6 fixed.
+- **Limits:** the rule is a heuristic based on the fixed versions alone. It does not
+  read the full OSV version ranges, so it cannot see a vulnerability that was
+  introduced again later. It does not offer an alternative upgrade that stays on the
+  current major version.
+- **Alternative considered:** suggest the highest fixed version (often a bigger upgrade
+  than needed), or one line per finding (repeats the findings table).

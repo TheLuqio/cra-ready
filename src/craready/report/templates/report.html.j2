@@ -77,6 +77,20 @@
   {% endfor %}
 </table>
 
+<h2>What to fix first</h2>
+{% if report.fix_first %}
+<p>For each package with findings, the one upgrade that fixes the most of them, based on
+the fixed versions named in the advisories. Packages with findings on the CISA KEV list
+come first, then those with the most severe findings.</p>
+<ol>
+  {% for advice in report.fix_first %}
+  <li>{{ advice.summary }}</li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="none">Nothing to fix: no known vulnerabilities were found{{ " in the lookups that succeeded" if not report.complete }}.</p>
+{% endif %}
+
 <h2>Vulnerabilities</h2>
 <p>
 {% for severity, count in report.severity_counts.items() %}
