@@ -226,7 +226,8 @@ One short entry per decision: what was decided, why, and what else was considere
   The project rule "only `osv_client.py` and `kev.py` touch the network" is read
   as: `fetch.py` is their transport, it decides nothing about what to fetch, and no other
   module imports it. The HTTP client and the pause function are passed in, so tests use
-  `httpx.MockTransport` and never wait or touch the network.
+  `httpx.MockTransport` and never wait or touch the network. *(Narrowed by D24: `cli.py`
+  may import `make_client` to create the client.)*
 - **Reason:** Both network modules need the same retry rule. One copy is easier to test and
   to explain than two.
 - **Alternative considered:** Copy the retry code into both modules (duplication), or a
@@ -374,3 +375,20 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** the pipeline inside `cli.py` (harder to test, see above), or
   the scanner creating its own client (it would have to import `fetch.py`, which the
   network rule forbids, and the tests could not substitute the fake servers).
+
+## D24. `cli.py` is the composition root
+
+- **Decision:** `cli.py` is the one place that creates the real HTTP client (with
+  `fetch.make_client()`) and the real cache (`ResponseCache` at `CACHE_PATH`), and passes
+  them into `scanner.scan_project()`. Every module below it receives them as arguments
+  and creates neither. The network rule becomes: only `osv_client.py` and `kev.py` touch
+  the network, through `fetch.py`; `cli.py` may import only `fetch.make_client`, to create
+  the client; no other module may import `fetch.py`. The architecture test enforces each
+  part, including that `cli.py` imports no other name from `fetch.py`.
+- **Reason:** someone has to create the client. Creating it at the top, in one place,
+  keeps every other module testable with fakes (D23) and makes it obvious where real
+  network and disk access start. Allowing only `make_client` keeps `get_json` and
+  `post_json`, which actually send requests, limited to the two network modules.
+- **Alternative considered:** `osv_client.py` passing on `make_client` for the CLI (keeps
+  the old wording but hides where the client comes from), or `cli.py` building an
+  `httpx.Client` itself (a second place that knows the User-Agent and timeout).

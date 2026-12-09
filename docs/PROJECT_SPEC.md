@@ -110,8 +110,9 @@ Layers only depend downwards. Parsers and scoring are pure functions with no net
 access, so they are easy to test. All network access sits in `osv_client.py` and `kev.py`.
 *(Changed: OSV records are converted to `Vulnerability` objects, including their severity,
 in the pure module `osv_records.py`. See D13 in `docs/decisions.md`.)*
-*(Changed: only `osv_client.py` and `kev.py` touch the network, through `fetch.py`; no other
-module may import `fetch.py`. See D16 in `docs/decisions.md`.)*
+*(Changed: only `osv_client.py` and `kev.py` touch the network, through `fetch.py`; `cli.py`
+may import only `fetch.make_client`, to create the client; no other module may import
+`fetch.py`. See D16 and D24 in `docs/decisions.md`.)*
 
 ### Core data models (`models.py`)
 
