@@ -6,9 +6,11 @@ Tests never use the network. Everything they read is in this folder.
 |---|---|---|
 | `requirements/` | Sample `requirements.txt` files | Written by hand |
 | `npm/` | Sample `package-lock.json` files | Written by hand |
-| `schemas/` | Official CycloneDX 1.5 JSON schemas | Downloaded, unmodified; see [`schemas/README.md`](schemas/README.md) |
 | `osv/` | OSV.dev API responses | Recorded, unmodified; see below |
 | `kev/` | CISA KEV catalogue | Recorded, trimmed; see below |
+
+The official CycloneDX 1.5 schemas are not fixtures: they ship with the tool in
+[`src/craready/schemas/`](../../src/craready/schemas/README.md) and the tests use that copy.
 
 ## Recorded API responses
 

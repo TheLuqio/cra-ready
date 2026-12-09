@@ -4,12 +4,11 @@ from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID
 
 import pytest
-from jsonschema import Draft7Validator
 
 from craready.models import Component, Ecosystem
 from craready.parsers.npm_lock import parse_package_lock
 from craready.parsers.requirements_txt import parse_requirements
-from craready.sbom import build_sbom
+from craready.sbom import build_sbom, validate_sbom
 
 ReadFixture = Callable[[str], str]
 
@@ -98,56 +97,81 @@ def test_naive_timestamp_is_rejected() -> None:
 # --- Validation against the official CycloneDX 1.5 schema ---
 
 
-def test_python_sbom_is_valid(
-    read_fixture: ReadFixture, cyclonedx_validator: Draft7Validator
-) -> None:
+def test_python_sbom_is_valid(read_fixture: ReadFixture) -> None:
     parsed = parse_requirements(read_fixture("requirements/unpinned.txt"))
 
-    cyclonedx_validator.validate(sbom_for(list(parsed.components)))
+    assert validate_sbom(sbom_for(list(parsed.components))) == ()
 
 
-def test_npm_sbom_is_valid(read_fixture: ReadFixture, cyclonedx_validator: Draft7Validator) -> None:
+def test_npm_sbom_is_valid(read_fixture: ReadFixture) -> None:
     parsed = parse_package_lock(read_fixture("npm/lockfile_v3.json"))
 
-    cyclonedx_validator.validate(sbom_for(list(parsed.components)))
+    assert validate_sbom(sbom_for(list(parsed.components))) == ()
 
 
-def test_mixed_sbom_is_valid(
-    read_fixture: ReadFixture, cyclonedx_validator: Draft7Validator
-) -> None:
+def test_mixed_sbom_is_valid(read_fixture: ReadFixture) -> None:
     python = parse_requirements(read_fixture("requirements/normal.txt")).components
     node = parse_package_lock(read_fixture("npm/edge_cases.json")).components
 
-    cyclonedx_validator.validate(sbom_for([*python, *node]))
+    assert validate_sbom(sbom_for([*python, *node])) == ()
 
 
-def test_empty_sbom_is_valid(cyclonedx_validator: Draft7Validator) -> None:
-    cyclonedx_validator.validate(sbom_for([]))
+def test_empty_sbom_is_valid() -> None:
+    assert validate_sbom(sbom_for([])) == ()
 
 
-# --- The validator itself rejects bad documents, so the tests above mean something ---
+# --- The validator rejects bad documents, so the tests above mean something ---
 
 
-def test_validator_rejects_wrong_bom_format(cyclonedx_validator: Draft7Validator) -> None:
+def test_wrong_bom_format_is_reported() -> None:
     sbom = copy.deepcopy(sbom_for([]))
     sbom["bomFormat"] = "SPDX"
 
-    assert not cyclonedx_validator.is_valid(sbom)
+    (problem,) = validate_sbom(sbom)
+    assert problem.startswith("bomFormat: ")
+    assert "'CycloneDX'" in problem
 
 
-def test_validator_rejects_bad_serial_number(cyclonedx_validator: Draft7Validator) -> None:
+def test_bad_serial_number_is_reported() -> None:
     sbom = copy.deepcopy(sbom_for([]))
     sbom["serialNumber"] = "not-a-urn"
 
-    assert not cyclonedx_validator.is_valid(sbom)
+    (problem,) = validate_sbom(sbom)
+    assert problem.startswith("serialNumber: ")
 
 
-def test_validator_resolves_the_spdx_schema(cyclonedx_validator: Draft7Validator) -> None:
+def test_problem_in_a_component_names_its_position() -> None:
+    flask = Component("flask", "3.0.0", Ecosystem.PYPI, is_direct=True)
+    sbom = copy.deepcopy(sbom_for([flask]))
+    del sbom["components"][0]["name"]
+
+    (problem,) = validate_sbom(sbom)
+    assert problem.startswith("components/0: ")
+    assert "'name' is a required property" in problem
+
+
+def test_missing_top_level_field_is_reported_for_the_document() -> None:
+    sbom = copy.deepcopy(sbom_for([]))
+    del sbom["specVersion"]
+
+    assert validate_sbom(sbom) == ("(document): 'specVersion' is a required property",)
+
+
+def test_several_problems_are_all_reported_in_order() -> None:
+    sbom = copy.deepcopy(sbom_for([]))
+    sbom["serialNumber"] = "not-a-urn"
+    sbom["bomFormat"] = "SPDX"
+
+    problems = validate_sbom(sbom)
+    assert [p.split(":")[0] for p in problems] == ["bomFormat", "serialNumber"]
+
+
+def test_spdx_schema_is_resolved_from_the_package() -> None:
     flask = Component("flask", "3.0.0", Ecosystem.PYPI, is_direct=True)
     sbom = copy.deepcopy(sbom_for([flask]))
 
     sbom["components"][0]["licenses"] = [{"license": {"id": "BSD-3-Clause"}}]
-    assert cyclonedx_validator.is_valid(sbom)
+    assert validate_sbom(sbom) == ()
 
     sbom["components"][0]["licenses"] = [{"license": {"id": "NOT-A-REAL-LICENCE"}}]
-    assert not cyclonedx_validator.is_valid(sbom)
+    assert validate_sbom(sbom) != ()

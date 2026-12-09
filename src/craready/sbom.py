@@ -1,12 +1,24 @@
-"""Build a CycloneDX 1.5 SBOM from components. Pure: see docs/decisions.md D3."""
+"""Build and validate CycloneDX 1.5 SBOMs. Pure: see docs/decisions.md D3 and D4.
 
+Validation reads the official schemas shipped inside the package; it uses no network.
+"""
+
+import json
 from collections.abc import Iterable
 from datetime import UTC, datetime
+from functools import cache
+from importlib.resources import files
 from typing import Any
 from uuid import UUID
 
+from jsonschema import Draft7Validator, ValidationError
+from referencing import Registry, Resource
+
 from craready.config import CYCLONEDX_SPEC_VERSION, TOOL_NAME, TOOL_VERSION
 from craready.models import Component, Ecosystem
+
+_MAIN_SCHEMA = "bom-1.5.schema.json"
+_REFERENCED_SCHEMAS = ("spdx.schema.json", "jsf-0.82.schema.json")
 
 
 def build_sbom(
@@ -63,3 +75,33 @@ def _unique_by_purl(components: Iterable[Component]) -> list[Component]:
     for component in components:
         seen.setdefault(component.purl, component)
     return list(seen.values())
+
+
+def validate_sbom(sbom: dict[str, Any]) -> tuple[str, ...]:
+    """Check `sbom` against the official CycloneDX 1.5 schema.
+
+    Returns one readable message per problem, sorted by location; empty means valid.
+    """
+    errors = sorted(_validator().iter_errors(sbom), key=_location)
+    return tuple(f"{_location(error)}: {error.message}" for error in errors)
+
+
+def _location(error: ValidationError) -> str:
+    return "/".join(str(part) for part in error.absolute_path) or "(document)"
+
+
+@cache
+def _validator() -> Draft7Validator:
+    """Load the schemas once. Each is registered under its `$id`, so the relative `$ref`s
+    in the main schema (to the SPDX and JSF schemas) resolve to the shipped copies."""
+    schemas = {name: _load_schema(name) for name in (_MAIN_SCHEMA, *_REFERENCED_SCHEMAS)}
+    registry = Registry().with_resources(
+        (schema["$id"], Resource.from_contents(schema)) for schema in schemas.values()
+    )
+    return Draft7Validator(
+        schemas[_MAIN_SCHEMA], registry=registry, format_checker=Draft7Validator.FORMAT_CHECKER
+    )
+
+
+def _load_schema(name: str) -> dict[str, Any]:
+    return json.loads(files("craready").joinpath("schemas", name).read_text(encoding="utf-8"))

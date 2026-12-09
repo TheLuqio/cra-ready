@@ -47,6 +47,13 @@ One short entry per decision: what was decided, why, and what else was considere
   is covered by its own exact-output test instead.
 - **Alternative considered:** Fetch the schema during tests (breaks the no-network rule and
   fails offline), or write our own partial checks (weaker than the official schema).
+- **Changed on Day 3:** check C1 requires every generated SBOM to pass schema validation
+  when the tool runs, not only in the tests. The schemas, their licence and their README
+  therefore moved from `tests/fixtures/schemas/` to `src/craready/schemas/` and ship as
+  package data; `jsonschema` and `referencing` became runtime dependencies. The pure
+  function `sbom.validate_sbom()` loads them with `importlib.resources` (no network, no file
+  writes) and returns one readable message per problem. The tests use the same copy, so
+  there is only one.
 
 ## D5. The `packaging` library parses `requirements.txt` lines
 

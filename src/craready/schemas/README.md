@@ -1,6 +1,7 @@
 # CycloneDX 1.5 JSON schemas
 
-Official schemas used by the tests to validate generated SBOMs offline (decision D4 in
+Official schemas shipped with the tool. `craready.sbom.validate_sbom()` uses them to
+validate every generated SBOM offline, for check C1 and in the tests (decision D4 in
 `docs/decisions.md`). The files are unmodified copies.
 
 - **Source:** https://github.com/CycloneDX/specification
@@ -15,8 +16,9 @@ Official schemas used by the tests to validate generated SBOMs offline (decision
 | `jsf-0.82.schema.json` | `schema/jsf-0.82.schema.json` | `8bae002c25e723db7ee1f26afde680ae1a2b1a8f6b4b4b0fd65dc3becb090aae` |
 | `LICENSE` | `LICENSE` | `6c29f22a4a7385285c6f579ec9f33c5e989f00739d6b257243a0b082ec9447ae` |
 
-`bom-1.5.schema.json` refers to the other two schemas by relative `$ref`. The tests
-register all three under their `$id` URLs so the references resolve without network access.
+`bom-1.5.schema.json` refers to the other two schemas by relative `$ref`.
+`validate_sbom()` registers all three under their `$id` URLs so the references resolve
+without network access.
 
 To download them again:
 
