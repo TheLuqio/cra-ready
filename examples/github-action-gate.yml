@@ -1,0 +1,48 @@
+# Example: use CRA Ready as a build gate in another project's GitHub Actions.
+# Copy this file to .github/workflows/ in that project and adjust the two marked lines.
+#
+# The job fails when craready exits with a non-zero code (see `craready scan --help`):
+#   1  a finding on the CISA KEV list, or one at or above the --fail-on threshold
+#   2  invalid usage or input, e.g. no requirements.txt or package-lock.json found
+#   3  the scan is incomplete (OSV.dev or the KEV list could not be reached)
+# The report and the SBOM are uploaded in every case, so a failed run can be inspected.
+#
+# Third-party actions are pinned to a full commit SHA, with the release tag in a comment.
+
+name: CRA readiness
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cra-readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install CRA Ready
+        # Adjust: the repository of CRA Ready, pinned to a commit you have reviewed.
+        run: python -m pip install "craready @ git+https://github.com/OWNER/cra-ready@COMMIT_SHA"
+
+      - name: Scan dependencies
+        # Adjust: the folder with requirements.txt or package-lock.json, and the threshold.
+        run: craready scan . --fail-on high --output-dir cra-report
+
+      - name: Upload report and SBOM
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cra-readiness-report
+          path: cra-report/
+          if-no-files-found: warn

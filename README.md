@@ -41,6 +41,9 @@ Work in progress (Day 3 of 4). Done so far:
 - Command line: `craready scan PATH [--format html|json] [--fail-on critical|high|medium]
   [--output-dir DIR]`, with exit codes 0-3 (see `craready scan --help`) and a fallback
   to an in-memory cache when the cache file cannot be used (`src/craready/cli.py`)
+- GitHub Actions: CI for the tool on Python 3.11-3.13 (`.github/workflows/ci.yml`), and
+  an example build gate for other projects (`examples/github-action-gate.yml`). Neither
+  has run on GitHub yet; they are checked locally (valid YAML, pinned actions)
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 
@@ -79,8 +82,7 @@ ruff check . && ruff format --check .
 
 Agreed for a later day of the current plan:
 
-- **Day 3:** a CI workflow for the tool, an example workflow that uses it as a build gate,
-  and full usage documentation in this README.
+- **Day 3:** full usage documentation in this README.
 
 ## Future work
 
@@ -91,3 +93,4 @@ Ideas outside the current scope (see also section 3 of the specification):
 - "What to fix first": also suggest the best upgrade that stays on the current major
   version, when the best overall one crosses a major version (for urllib3 1.26.4 the
   best is 2.8.0, which fixes all 11 findings; staying on 1.26 fixes 4 of them).
+- Let Dependabot keep the pinned GitHub Actions up to date (see decision D28).

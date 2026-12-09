@@ -491,3 +491,30 @@ One short entry per decision: what was decided, why, and what else was considere
   lookup would pass the gate, the understating failure D14 and D20 avoid), or one
   non-zero code for every failure (CI could not tell "fix your dependencies" from "try
   again later").
+
+## D28. GitHub Actions: CI and an example gate, with actions pinned by commit SHA
+
+- **Decision:** `.github/workflows/ci.yml` runs ruff (check and format) and pytest with
+  coverage on Python 3.11, 3.12 and 3.13 for every push to `main` and every pull
+  request. `examples/github-action-gate.yml` shows another project how to use the tool:
+  install it, run `craready scan . --fail-on high`, and upload the report and the SBOM as
+  an artifact even when the gate fails. In both files:
+  - third-party actions are pinned to a full commit SHA with the release tag in a
+    comment (`actions/checkout` v7.0.1, `actions/setup-python` v7.1.0,
+    `actions/upload-artifact` v7.0.2, looked up with `git ls-remote` on 2026-12-09);
+  - the workflow token may only read the repository (`permissions: contents: read`),
+    and checkout does not keep credentials (`persist-credentials: false`).
+
+  `tests/test_workflows.py` checks the pins and the permissions, so they cannot be
+  loosened by accident. The example installs the tool from a Git URL with `OWNER` and
+  `COMMIT_SHA` placeholders, because the tool is not published on PyPI.
+- **Reason:** a tag can be moved to different code, a commit SHA cannot; for a tool
+  about supply-chain risk, its own pipeline should not trust movable references. Read
+  only permissions limit what a compromised step could do. Uploading the report with
+  `if: always()` keeps the evidence of a failed gate.
+- **Limits:** the workflows were checked locally only (valid YAML, the expected jobs and
+  steps, pinned actions); they run for the first time when the repository is pushed to
+  GitHub. Pinned actions do not update themselves; updating them is a manual step.
+- **Alternative considered:** pin to version tags such as `@v7` (simpler, but the code
+  behind a tag can change), or let Dependabot manage the pins (worth adding once the
+  repository is on GitHub; listed under Future work).
