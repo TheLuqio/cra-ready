@@ -95,6 +95,19 @@ def test_replacing_an_entry_resets_its_age(cache: ResponseCache, clock: FakeCloc
     assert cache.get("key") == "new"
 
 
+def test_hits_and_stores_are_counted(cache: ResponseCache, clock: FakeClock) -> None:
+    assert (cache.hits, cache.stores) == (0, 0)
+
+    cache.get("missing")
+    cache.set("key", {"a": 1})
+    cache.get("key")
+    cache.get("key")
+    clock.now += ONE_DAY
+    cache.get("key")  # expired: not a hit
+
+    assert (cache.hits, cache.stores) == (2, 1)
+
+
 def test_none_cannot_be_stored(cache: ResponseCache) -> None:
     with pytest.raises(ValueError, match="None cannot be cached"):
         cache.set("key", None)

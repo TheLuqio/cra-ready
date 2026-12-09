@@ -33,6 +33,8 @@ class ResponseCache:
         self._connection.execute(_CREATE_TABLE)
         self._max_age_seconds = max_age_seconds
         self._clock = clock
+        self.hits = 0  # values returned from the cache, for the report's provenance
+        self.stores = 0  # values stored, i.e. fetched fresh from the network
 
     def get(self, key: str) -> Any | None:
         """Return the cached value for `key`, or None if it is missing or expired."""
@@ -44,6 +46,7 @@ class ResponseCache:
         value, fetched_at = row
         if self._clock() - fetched_at >= self._max_age_seconds:
             return None
+        self.hits += 1
         return json.loads(value)
 
     def set(self, key: str, value: Any) -> None:
@@ -55,6 +58,7 @@ class ResponseCache:
                 "INSERT OR REPLACE INTO entries (key, value, fetched_at) VALUES (?, ?, ?)",
                 (key, json.dumps(value), self._clock()),
             )
+        self.stores += 1
 
     def close(self) -> None:
         self._connection.close()

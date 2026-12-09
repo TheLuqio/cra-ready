@@ -13,10 +13,20 @@ from craready.models import (
     OsvLookup,
     ParseResult,
     ParseWarning,
+    Provenance,
     ScanResult,
     Severity,
     Verdict,
     Vulnerability,
+)
+
+PROVENANCE = Provenance(
+    tool_version="0.1.0",
+    input_files=("requirements.txt",),
+    vulnerability_source="OSV.dev",
+    kev_catalog_version="2026.12.08",
+    cached_results=0,
+    fetched_results=3,
 )
 
 
@@ -93,6 +103,7 @@ def test_scan_result_holds_all_parts() -> None:
         checks=(check,),
         verdict=Verdict.NOT_READY,
         scanned_at=datetime(2026, 12, 7, tzinfo=UTC),
+        provenance=PROVENANCE,
         warnings=(warning,),
     )
 
@@ -114,6 +125,7 @@ def test_scan_result_is_complete_without_errors() -> None:
         checks=(),
         verdict=Verdict.READY,
         scanned_at=datetime(2026, 12, 8, tzinfo=UTC),
+        provenance=PROVENANCE,
     )
 
     assert result.errors == ()
@@ -128,6 +140,7 @@ def test_scan_result_with_errors_is_incomplete() -> None:
         checks=(),
         verdict=Verdict.READY,
         scanned_at=datetime(2026, 12, 8, tzinfo=UTC),
+        provenance=PROVENANCE,
         errors=("OSV lookup failed for 3 components",),
     )
 

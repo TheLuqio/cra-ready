@@ -12,6 +12,7 @@ CYCLONEDX_SPEC_VERSION = "1.5"
 # --- Network ---
 
 OSV_API_URL = "https://api.osv.dev/v1"
+VULNERABILITY_SOURCE = "OSV.dev"
 # Queries per querybatch request. OSV documents no limit on the number of queries, only a
 # 32 MiB response limit over HTTP/1.1, so batches are kept to a conservative size.
 OSV_BATCH_SIZE = 1000

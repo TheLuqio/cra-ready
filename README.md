@@ -30,6 +30,9 @@ Work in progress (Day 3 of 4). Done so far:
   `--fail-on` rules (`src/craready/scoring.py`)
 - CRA readiness checks C1-C5 with PASS / FAIL / NOT CHECKED, and the verdict
   (`src/craready/cra_checks.py`)
+- Scan pipeline: finds the input files, runs every step above and records provenance
+  (`src/craready/scanner.py`), tested end to end on fixture projects against fake OSV.dev
+  and CISA servers
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

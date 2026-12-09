@@ -4,13 +4,13 @@ from typing import Any
 
 import httpx
 import pytest
+from fakes import FakeCisa
 
 from craready import config
 from craready.cache import ResponseCache
 from craready.kev import load_kev_catalog
 from craready.models import KevCatalog
 
-KEV_FIXTURE = Path(__file__).parent / "fixtures" / "kev" / "kev_trimmed.json"
 RECORDED_IDS = {
     "CVE-2014-6271",
     "CVE-2017-5638",
@@ -18,26 +18,6 @@ RECORDED_IDS = {
     "CVE-2021-44228",
     "CVE-2021-45046",
 }
-
-
-class FakeCisa:
-    """Serves the trimmed KEV fixture, or queued responses first, and counts requests."""
-
-    def __init__(self) -> None:
-        self.queued: list[httpx.Response | Exception] = []
-        self.requests: list[httpx.Request] = []
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        if self.queued:
-            item = self.queued.pop(0)
-            if isinstance(item, Exception):
-                raise item
-            return item
-        return httpx.Response(200, content=KEV_FIXTURE.read_bytes())
-
-    def client(self) -> httpx.Client:
-        return httpx.Client(transport=httpx.MockTransport(self))
 
 
 @pytest.fixture

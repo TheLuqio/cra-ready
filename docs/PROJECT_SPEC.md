@@ -123,6 +123,7 @@ module may import `fetch.py`. See D16 in `docs/decisions.md`.)*
 - `CheckResult`: check id, passed, details *(Changed: a status of PASS, FAIL or NOT CHECKED
   replaces `passed`, and the title and obligation theme are included. See D22.)*
 - `ScanResult`: project name, components, findings, checks, verdict, scanned_at
+  *(Changed: also provenance, parse warnings and scan errors, for the report. See D23.)*
 
 ## 6. Repository layout
 
@@ -142,6 +143,7 @@ cra-ready/
 │   ├── cache.py
 │   ├── scoring.py
 │   ├── cra_checks.py
+│   ├── scanner.py          # (added: the scan pipeline, see D23)
 │   └── report/
 │       ├── render.py
 │       └── templates/report.html.j2

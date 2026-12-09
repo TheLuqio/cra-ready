@@ -33,11 +33,11 @@ def run_checks(
     sbom_problems: Sequence[str],
     kev: KevCatalog,
     vulnerability_data_complete: bool,
-    skipped_lines: int = 0,
+    parse_warnings: int = 0,
 ) -> tuple[CheckResult, ...]:
     """Evaluate C1-C5. Confirmed problems are FAIL even when other data is missing."""
     return (
-        _c1_inventory(components, sbom_problems, skipped_lines),
+        _c1_inventory(components, sbom_problems, parse_warnings),
         _c2_known_exploited(findings, kev, vulnerability_data_complete),
         _c3_critical_high(findings, vulnerability_data_complete),
         _c4_remaining(findings, vulnerability_data_complete),
@@ -60,11 +60,12 @@ def verdict(checks: Iterable[CheckResult]) -> Verdict:
 
 
 def _c1_inventory(
-    components: Sequence[Component], sbom_problems: Sequence[str], skipped_lines: int
+    components: Sequence[Component], sbom_problems: Sequence[str], parse_warnings: int
 ) -> CheckResult:
     skipped = (
-        f" {_count(skipped_lines, 'input line')} could not be read; see the parse warnings."
-        if skipped_lines
+        f" Some input was skipped ({_count(parse_warnings, 'parse warning')}); "
+        f"see the parse warnings."
+        if parse_warnings
         else ""
     )
     if sbom_problems:
@@ -149,7 +150,7 @@ def _c5_pinned(components: Sequence[Component]) -> CheckResult:
             "C5",
             CheckStatus.FAIL,
             f"{_count(len(unpinned), 'Python dependency', 'Python dependencies')} not pinned, "
-            f"so their versions cannot be verified: {names}.",
+            f"so the installed versions cannot be verified: {names}.",
         )
     return _result("C5", CheckStatus.PASS, "All Python dependencies are pinned.")
 

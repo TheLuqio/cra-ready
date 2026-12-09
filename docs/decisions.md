@@ -350,3 +350,27 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** `passed: bool` plus a scan-level "incomplete" flag (the
   report could not show which checks were affected), or failing checks that could not run
   (would claim a problem that was never found).
+
+## D23. One scan pipeline in `scanner.py`, which receives the client and the cache
+
+- **Decision:** `scanner.scan_project(path, client, cache)` runs the whole scan: find the
+  input files, parse them, build and validate the SBOM, look up OSV.dev and the KEV list,
+  score, check, and decide the verdict. It returns the `ScanResult` and the SBOM. The HTTP
+  client and the cache are passed in; the scanner only hands the client on, so all
+  requests are still made by `osv_client.py` and `kev.py`. It imports `httpx` only to name
+  the client's type, and the architecture test allows exactly that.
+  - **Inputs:** a file is accepted if its name is `requirements.txt` or
+    `package-lock.json`; a folder is searched at the top level only, for both names.
+    Anything else, an unreadable or non-UTF-8 file, or a `ParseError` raises
+    `InputError` before any request is sent (the CLI turns it into exit code 2).
+  - **Provenance:** the result records the tool version, the input files, OSV.dev as the
+    source, the KEV catalogue version, and how many lookup results were reused from the
+    cache and how many were fetched. `ResponseCache` counts its hits and stores for this.
+  - **Parse warnings** name the file they came from, filled in by the scanner.
+- **Reason:** the spec has no module that joins the steps. Doing it in `cli.py` would mix
+  the pipeline with argument handling and output files, and it could only be tested
+  through the command line. Passing the client and cache in lets the tests run real scans
+  of the fixture projects offline, including network outages.
+- **Alternative considered:** the pipeline inside `cli.py` (harder to test, see above), or
+  the scanner creating its own client (it would have to import `fetch.py`, which the
+  network rule forbids, and the tests could not substitute the fake servers).

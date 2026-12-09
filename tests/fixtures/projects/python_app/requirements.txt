@@ -1,0 +1,7 @@
+# A small Python web service with old, vulnerable dependencies.
+requests==2.19.0
+urllib3==1.26.4
+flask
+
+# The project itself, installed in development mode.
+-e .

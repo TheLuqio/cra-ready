@@ -42,9 +42,9 @@ def checks(
     sbom_problems: tuple[str, ...] = (),
     kev: KevCatalog = NO_KEV,
     complete: bool = True,
-    skipped_lines: int = 0,
+    parse_warnings: int = 0,
 ) -> dict[str, CheckResult]:
-    results = run_checks(components, findings, sbom_problems, kev, complete, skipped_lines)
+    results = run_checks(components, findings, sbom_problems, kev, complete, parse_warnings)
     return {result.check_id: result for result in results}
 
 
@@ -91,11 +91,13 @@ def test_c1_fails_on_schema_problems_and_blocks() -> None:
     assert verdict(results.values()) is Verdict.NOT_READY
 
 
-def test_c1_mentions_skipped_input_lines_without_failing() -> None:
-    result = checks(skipped_lines=2)["C1"]
+def test_c1_mentions_parse_warnings_without_failing() -> None:
+    result = checks(parse_warnings=2)["C1"]
 
     assert result.status is CheckStatus.PASS
-    assert result.details.endswith("2 input lines could not be read; see the parse warnings.")
+    assert result.details.endswith(
+        "Some input was skipped (2 parse warnings); see the parse warnings."
+    )
 
 
 # --- C2 Known exploited ---
@@ -216,7 +218,8 @@ def test_c5_fails_on_unpinned_python_dependencies() -> None:
 
     assert results["C5"].status is CheckStatus.FAIL
     assert results["C5"].details == (
-        "2 Python dependencies not pinned, so their versions cannot be verified: flask, numpy."
+        "2 Python dependencies not pinned, so the installed versions cannot be verified: "
+        "flask, numpy."
     )
     assert verdict(results.values()) is Verdict.ACTION_NEEDED
 

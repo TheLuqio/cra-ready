@@ -8,6 +8,7 @@ Tests never use the network. Everything they read is in this folder.
 | `npm/` | Sample `package-lock.json` files | Written by hand |
 | `osv/` | OSV.dev API responses | Recorded, unmodified; see below |
 | `kev/` | CISA KEV catalogue | Recorded, trimmed; see below |
+| `projects/` | Small projects for end-to-end scans (`clean`, `python_app`, `node_app`, `mixed_app`) | Written by hand; see below |
 
 The official CycloneDX 1.5 schemas are not fixtures: they ship with the tool in
 [`src/craready/schemas/`](../../src/craready/schemas/README.md) and the tests use that copy.
@@ -72,3 +73,17 @@ A few one-line records are also written inline in the tests themselves, and
 `SYNTHETIC-TOKEN`), because the recorded responses have no pagination.
 `tests/test_kev.py` serves a few inline KEV feeds with malformed entries, marked
 with the catalogue version `SYNTHETIC`.
+
+## `projects/`: end-to-end scans
+
+Each project uses only packages and versions whose OSV.dev answers are in the recordings,
+so a scan never relies on a made-up "no vulnerabilities" answer. `tests/fakes.py` serves
+the recordings; anything not recorded counts as "no advisories", so new projects must stay
+within the recorded packages.
+
+| Project | Contents | Expected verdict |
+|---|---|---|
+| `clean/` | `packaging==24.1` | READY |
+| `python_app/` | `requests==2.19.0`, `urllib3==1.26.4`, unpinned `flask`, and `-e .` (a parse warning) | NOT READY (C3) |
+| `node_app/` | npm `lodash 4.17.15` and `systeminformation 5.3.0` (the KEV match) | NOT READY (C2, C3) |
+| `mixed_app/` | `packaging==24.1` and npm `lodash 4.17.15`, one file each | NOT READY (C3) |

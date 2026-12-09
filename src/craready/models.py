@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 from urllib.parse import quote
 
 
@@ -77,10 +78,14 @@ class Component:
 
 @dataclass(frozen=True)
 class ParseWarning:
-    """A part of an input file the parser could not use. `line` is None for JSON inputs."""
+    """A part of an input file the parser could not use. `line` is None for JSON inputs.
+
+    `source` is the input file's name; the scanner fills it in, the parsers do not know it.
+    """
 
     line: int | None
     message: str
+    source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -144,6 +149,22 @@ class CheckResult:
 
 
 @dataclass(frozen=True)
+class Provenance:
+    """Where the results of a scan came from, for the report's provenance section.
+
+    The two counts are lookup results (one per component query, advisory or KEV
+    catalogue): how many were reused from the cache and how many were fetched fresh.
+    """
+
+    tool_version: str
+    input_files: tuple[str, ...]
+    vulnerability_source: str
+    kev_catalog_version: str | None
+    cached_results: int
+    fetched_results: int
+
+
+@dataclass(frozen=True)
 class ScanResult:
     """Everything a report needs. A non-empty `errors` means the scan is incomplete."""
 
@@ -153,9 +174,18 @@ class ScanResult:
     checks: tuple[CheckResult, ...]
     verdict: Verdict
     scanned_at: datetime
+    provenance: Provenance
     warnings: tuple[ParseWarning, ...] = ()
     errors: tuple[str, ...] = ()
 
     @property
     def is_complete(self) -> bool:
         return not self.errors
+
+
+@dataclass(frozen=True)
+class ScanOutput:
+    """What one scan produces: the result for the report, and the SBOM document to write."""
+
+    result: ScanResult
+    sbom: dict[str, Any]

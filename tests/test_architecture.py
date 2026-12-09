@@ -1,4 +1,8 @@
-"""Checks the network rule: only osv_client.py and kev.py touch the network, via fetch.py."""
+"""Checks the network rule: only osv_client.py and kev.py touch the network, via fetch.py.
+
+scanner.py may import httpx only to name the type of the client it passes on (D23); it
+sends nothing itself and may not import fetch.py.
+"""
 
 import ast
 from pathlib import Path
@@ -6,7 +10,7 @@ from pathlib import Path
 SOURCE = Path(__file__).parent.parent / "src" / "craready"
 
 MAY_IMPORT_FETCH = {"osv_client.py", "kev.py"}
-MAY_IMPORT_HTTPX = {"fetch.py", "osv_client.py", "kev.py"}
+MAY_IMPORT_HTTPX = {"fetch.py", "osv_client.py", "kev.py", "scanner.py"}
 
 
 def imported_modules(path: Path) -> set[str]:
