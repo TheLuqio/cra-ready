@@ -1,0 +1,188 @@
+"""Render a ScanResult as a JSON or a self-contained HTML report. Pure: returns strings.
+
+Both formats are built from the same `report_data()`, so they cannot disagree.
+See docs/decisions.md D25.
+"""
+
+import json
+from datetime import UTC, datetime
+from typing import Any
+from urllib.parse import urlsplit
+
+from jinja2 import Environment, PackageLoader, StrictUndefined
+
+from craready.config import CACHE_MAX_AGE_SECONDS, TOOL_NAME
+from craready.models import Component, Finding, Provenance, ScanResult, Severity
+from craready.scoring import count_by_severity, unknown_findings, upgrade_target
+
+# Increase when the JSON structure changes in a way that could break its readers.
+REPORT_FORMAT = 1
+
+DISCLAIMER = (
+    "This report states what CRA Ready checked: the dependencies listed in the scanned "
+    "files, compared with OSV.dev and the CISA Known Exploited Vulnerabilities catalogue at "
+    "the time of the scan. It does not state whether the product complies with the EU Cyber "
+    "Resilience Act, and it is not legal advice. The obligation themes show which area of "
+    "the Act each check relates to; they are not a legal assessment."
+)
+
+# --fail-on thresholds at which UNKNOWN findings do not fail the build (decision D20).
+_UNKNOWN_DOES_NOT_FAIL = (Severity.HIGH, Severity.CRITICAL)
+
+
+def render_json(result: ScanResult, fail_on: Severity | None = None) -> str:
+    """The report as JSON text, ending with a newline."""
+    return json.dumps(report_data(result, fail_on), indent=2, ensure_ascii=False) + "\n"
+
+
+def render_html(result: ScanResult, fail_on: Severity | None = None) -> str:
+    """The report as one HTML page with inline CSS, no scripts and no external resources."""
+    template = _environment().get_template("report.html.j2")
+    return template.render(report=report_data(result, fail_on))
+
+
+def report_data(result: ScanResult, fail_on: Severity | None = None) -> dict[str, Any]:
+    """Everything the report shows, as plain JSON-ready values."""
+    return {
+        "report_format": REPORT_FORMAT,
+        "tool": {"name": TOOL_NAME, "version": result.provenance.tool_version},
+        "project": result.project_name,
+        "scanned_at": _utc(result.scanned_at),
+        "verdict": result.verdict.value,
+        "complete": result.is_complete,
+        "disclaimer": DISCLAIMER,
+        "fail_on": fail_on.value.lower() if fail_on else None,  # as typed: --fail-on high
+        "unknown_severity_warning": _unknown_warning(result.findings, fail_on),
+        "checks": [
+            {
+                "id": check.check_id,
+                "title": check.title,
+                "obligation_theme": check.obligation_theme,
+                "status": check.status.value,
+                "details": check.details,
+            }
+            for check in result.checks
+        ],
+        "severity_counts": {s.value: n for s, n in count_by_severity(result.findings).items()},
+        "findings": [_finding(f) for f in result.findings],
+        "unpinned_components": [_component(c) for c in result.components if c.version is None],
+        "parse_warnings": [
+            {"file": w.source, "line": w.line, "message": w.message} for w in result.warnings
+        ],
+        "scan_errors": list(result.errors),
+        "components": [_component(c) for c in result.components],
+        "provenance": _provenance(result.provenance),
+    }
+
+
+# --- Parts of the report data ---
+
+
+def _finding(finding: Finding) -> dict[str, Any]:
+    vulnerability = finding.vulnerability
+    return {
+        "id": vulnerability.id,
+        "aliases": list(vulnerability.aliases),
+        "summary": vulnerability.summary,
+        "severity": vulnerability.severity.value,
+        "cvss_score": vulnerability.cvss_score,
+        "cvss_vector": vulnerability.cvss_vector,
+        "cvss_source": vulnerability.cvss_source,
+        "in_kev": finding.in_kev,
+        "package": _component(finding.component),
+        "fixed_versions": list(vulnerability.fixed_versions),
+        "upgrade_to": upgrade_target(finding),
+        "references": list(vulnerability.references),
+    }
+
+
+def _component(component: Component) -> dict[str, Any]:
+    return {
+        "name": component.name,
+        "version": component.version,
+        "ecosystem": component.ecosystem.value,
+        "purl": component.purl,
+        "direct": component.is_direct,
+    }
+
+
+def _unknown_warning(
+    findings: tuple[Finding, ...], fail_on: Severity | None
+) -> dict[str, Any] | None:
+    """At --fail-on high or critical, UNKNOWN findings do not fail the build, so the report
+    must point them out (decision D20)."""
+    unknown = unknown_findings(findings)
+    if fail_on not in _UNKNOWN_DOES_NOT_FAIL or not unknown:
+        return None
+    count = _plural(len(unknown), "finding has", "findings have")
+    return {
+        "message": (
+            f"{count} no severity rating. With --fail-on {fail_on.value.lower()} they do not "
+            f"fail the build, so review them by hand."
+        ),
+        "findings": [
+            f"{f.vulnerability.id} in {f.component.name} {f.component.version}" for f in unknown
+        ],
+    }
+
+
+def _provenance(provenance: Provenance) -> dict[str, Any]:
+    return {
+        "tool_version": provenance.tool_version,
+        "input_files": list(provenance.input_files),
+        "vulnerability_source": provenance.vulnerability_source,
+        "kev_catalog_version": provenance.kev_catalog_version,
+        "cached_results": provenance.cached_results,
+        "fetched_results": provenance.fetched_results,
+        "cache_summary": cache_summary(provenance),
+    }
+
+
+def cache_summary(provenance: Provenance) -> str:
+    """One sentence on whether the results came from the local cache or the network."""
+    cached, fetched = provenance.cached_results, provenance.fetched_results
+    if cached == 0 and fetched == 0:
+        return "No lookup results were available, from the cache or from the network."
+    hours = round(CACHE_MAX_AGE_SECONDS / 3600)
+    return (
+        f"Lookup results: {fetched} fetched during this scan, {cached} reused from the "
+        f"local cache, which keeps results for up to {hours} hours."
+    )
+
+
+# --- Helpers ---
+
+
+def _utc(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _plural(number: int, singular: str, plural: str) -> str:
+    return f"{number} {singular if number == 1 else plural}"
+
+
+def web_links(urls: list[str]) -> list[str]:
+    """Only plain http(s) URLs may become links. Escaping alone does not stop a
+    `javascript:` link, so every other scheme, and anything with spaces, is left out."""
+    return [url for url in urls if _is_web_link(url)]
+
+
+def _is_web_link(url: str) -> bool:
+    if any(char.isspace() or not char.isprintable() for char in url):
+        return False
+    parts = urlsplit(url)
+    return parts.scheme in ("http", "https") and bool(parts.netloc)
+
+
+def _environment() -> Environment:
+    environment = Environment(
+        loader=PackageLoader("craready.report", "templates"),
+        autoescape=True,  # advisory text comes from outside; never trust it as HTML
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+        keep_trailing_newline=True,
+    )
+    environment.filters["web_links"] = web_links
+    environment.filters["css_class"] = lambda value: str(value).lower().replace(" ", "-")
+    return environment

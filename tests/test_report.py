@@ -1,0 +1,467 @@
+import json
+from collections.abc import Iterator
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from fakes import FakeInternet
+
+from craready.cache import ResponseCache
+from craready.cra_checks import run_checks, verdict
+from craready.models import (
+    Component,
+    Ecosystem,
+    Finding,
+    KevCatalog,
+    ParseWarning,
+    Provenance,
+    ScanResult,
+    Severity,
+    Vulnerability,
+)
+from craready.report.render import (
+    DISCLAIMER,
+    cache_summary,
+    render_html,
+    render_json,
+    report_data,
+    web_links,
+)
+from craready.scanner import scan_project
+
+PROJECTS = Path(__file__).parent / "fixtures" / "projects"
+SCANNED_AT = datetime(2026, 12, 9, 10, 30, tzinfo=UTC)
+PROVENANCE = Provenance(
+    tool_version="0.1.0",
+    input_files=("requirements.txt",),
+    vulnerability_source="OSV.dev",
+    kev_catalog_version="2026.12.08",
+    cached_results=0,
+    fetched_results=2,
+)
+DEMO = Component("demo-pkg", "1.0.0", Ecosystem.PYPI, is_direct=True)
+
+
+def vulnerability(**changes: object) -> Vulnerability:
+    base = Vulnerability(
+        id="SYNTHETIC-1",
+        aliases=(),
+        summary="A synthetic issue",
+        severity=Severity.MEDIUM,
+        cvss_score=None,
+        fixed_versions=(),
+        references=(),
+    )
+    return replace(base, **changes)  # type: ignore[arg-type]
+
+
+def result_for(
+    findings: tuple[Finding, ...] = (),
+    components: tuple[Component, ...] = (DEMO,),
+    **changes: object,
+) -> ScanResult:
+    """A ScanResult whose checks and verdict really follow from its contents."""
+    checks = run_checks(components, findings, (), KevCatalog(frozenset(), "2026.12.08"), True)
+    base = ScanResult(
+        project_name="demo",
+        components=components,
+        findings=findings,
+        checks=checks,
+        verdict=verdict(checks),
+        scanned_at=SCANNED_AT,
+        provenance=PROVENANCE,
+    )
+    return replace(base, **changes)  # type: ignore[arg-type]
+
+
+@pytest.fixture
+def node_app(tmp_path: Path) -> Iterator[ScanResult]:
+    """A real scan of the npm fixture project, which has the recorded KEV match."""
+    with ResponseCache(tmp_path / "cache.sqlite3") as cache:
+        output = scan_project(
+            PROJECTS / "node_app",
+            FakeInternet().client(),
+            cache,
+            sleep=lambda _: None,
+            scanned_at=SCANNED_AT,
+        )
+    yield output.result
+
+
+# --- JSON ---
+
+
+def test_json_structure() -> None:
+    data = json.loads(render_json(result_for()))
+
+    assert list(data) == [
+        "report_format",
+        "tool",
+        "project",
+        "scanned_at",
+        "verdict",
+        "complete",
+        "disclaimer",
+        "fail_on",
+        "unknown_severity_warning",
+        "checks",
+        "severity_counts",
+        "findings",
+        "unpinned_components",
+        "parse_warnings",
+        "scan_errors",
+        "components",
+        "provenance",
+    ]
+    assert data["report_format"] == 1
+    assert data["tool"] == {"name": "craready", "version": "0.1.0"}
+    assert data["disclaimer"] == DISCLAIMER
+
+
+def test_json_of_a_recorded_scan(node_app: ScanResult) -> None:
+    data = json.loads(render_json(node_app))
+
+    assert data["verdict"] == "NOT READY"
+    assert data["complete"] is True
+    assert [c["status"] for c in data["checks"]] == ["PASS", "FAIL", "FAIL", "FAIL", "PASS"]
+    first = data["findings"][0]
+    assert first["id"] == "GHSA-2m8v-572m-ff2v"
+    assert "CVE-2021-21315" in first["aliases"]
+    assert first["in_kev"] is True
+    assert first["package"]["purl"] == "pkg:npm/systeminformation@5.3.0"
+    assert first["upgrade_to"] is not None
+    assert sum(data["severity_counts"].values()) == len(data["findings"]) == 17
+
+
+def test_json_check_entries_use_the_spec_wording() -> None:
+    c1 = json.loads(render_json(result_for()))["checks"][0]
+
+    assert c1 == {
+        "id": "C1",
+        "title": "Component inventory",
+        "obligation_theme": "Identify and document components (SBOM)",
+        "status": "PASS",
+        "details": "An SBOM of 1 component was generated and passes CycloneDX 1.5 "
+        "schema validation.",
+    }
+
+
+def test_json_time_is_utc() -> None:
+    later_in_berlin = datetime(2026, 12, 9, 11, 30, 15, 123, tzinfo=timezone(timedelta(hours=1)))
+
+    data = report_data(result_for(scanned_at=later_in_berlin))
+
+    assert data["scanned_at"] == "2026-12-09T10:30:15Z"
+
+
+def test_json_keeps_unicode_and_ends_with_newline() -> None:
+    finding = Finding(DEMO, vulnerability(summary="Überlauf in “parser”"))
+
+    text = render_json(result_for((finding,)))
+
+    assert "Überlauf in “parser”" in text
+    assert text.endswith("}\n")
+
+
+def test_json_fail_on_is_written_as_typed() -> None:
+    assert report_data(result_for(), Severity.HIGH)["fail_on"] == "high"
+    assert report_data(result_for())["fail_on"] is None
+
+
+def test_json_lists_skipped_and_failed_parts() -> None:
+    flask = Component("flask", None, Ecosystem.PYPI, is_direct=True)
+    result = result_for(
+        components=(DEMO, flask),
+        warnings=(ParseWarning(7, "Option not followed: -e .", "requirements.txt"),),
+        errors=("OSV lookup failed for 1 component(s) (demo-pkg 1.0.0): HTTP 503",),
+    )
+
+    data = report_data(result)
+
+    assert data["unpinned_components"] == [
+        {
+            "name": "flask",
+            "version": None,
+            "ecosystem": "PyPI",
+            "purl": "pkg:pypi/flask",
+            "direct": True,
+        }
+    ]
+    assert data["parse_warnings"] == [
+        {"file": "requirements.txt", "line": 7, "message": "Option not followed: -e ."}
+    ]
+    assert data["scan_errors"] == [
+        "OSV lookup failed for 1 component(s) (demo-pkg 1.0.0): HTTP 503"
+    ]
+    assert data["complete"] is False
+
+
+# --- The UNKNOWN warning (decision D20) ---
+
+
+@pytest.mark.parametrize("threshold", [Severity.HIGH, Severity.CRITICAL])
+def test_unknown_findings_are_warned_about_at_high_and_critical(threshold: Severity) -> None:
+    unrated = Finding(DEMO, vulnerability(severity=Severity.UNKNOWN))
+
+    warning = report_data(result_for((unrated,)), threshold)["unknown_severity_warning"]
+
+    assert warning == {
+        "message": f"1 finding has no severity rating. With --fail-on {threshold.lower()} "
+        "they do not fail the build, so review them by hand.",
+        "findings": ["SYNTHETIC-1 in demo-pkg 1.0.0"],
+    }
+
+
+@pytest.mark.parametrize("threshold", [None, Severity.MEDIUM])
+def test_no_unknown_warning_when_unknown_findings_fail_or_no_gate(
+    threshold: Severity | None,
+) -> None:
+    # At medium UNKNOWN fails the build; without --fail-on there is no build to fail.
+    unrated = Finding(DEMO, vulnerability(severity=Severity.UNKNOWN))
+
+    assert report_data(result_for((unrated,)), threshold)["unknown_severity_warning"] is None
+
+
+def test_no_unknown_warning_without_unknown_findings() -> None:
+    rated = Finding(DEMO, vulnerability(severity=Severity.LOW))
+
+    assert report_data(result_for((rated,)), Severity.HIGH)["unknown_severity_warning"] is None
+
+
+def test_unknown_warning_counts_in_the_plural() -> None:
+    unrated = tuple(
+        Finding(DEMO, vulnerability(id=f"SYNTHETIC-{i}", severity=Severity.UNKNOWN))
+        for i in range(2)
+    )
+
+    warning = report_data(result_for(unrated), Severity.HIGH)["unknown_severity_warning"]
+
+    assert warning["message"].startswith("2 findings have no severity rating.")
+
+
+# --- Provenance ---
+
+
+@pytest.mark.parametrize(
+    ("cached", "fetched", "sentence"),
+    [
+        (
+            0,
+            2,
+            "Lookup results: 2 fetched during this scan, 0 reused from the local cache, "
+            "which keeps results for up to 24 hours.",
+        ),
+        (
+            5,
+            0,
+            "Lookup results: 0 fetched during this scan, 5 reused from the local cache, "
+            "which keeps results for up to 24 hours.",
+        ),
+        (0, 0, "No lookup results were available, from the cache or from the network."),
+    ],
+)
+def test_cache_summary(cached: int, fetched: int, sentence: str) -> None:
+    provenance = replace(PROVENANCE, cached_results=cached, fetched_results=fetched)
+
+    assert cache_summary(provenance) == sentence
+
+
+def test_html_provenance_section() -> None:
+    html = render_html(result_for(), Severity.HIGH)
+    provenance = html[html.index("<h2>Provenance</h2>") :]
+
+    assert "2026-12-09 10:30:00 UTC" in provenance
+    assert "craready 0.1.0" in provenance
+    assert "requirements.txt" in provenance
+    assert "OSV.dev" in provenance
+    assert "2026.12.08" in provenance
+    assert cache_summary(PROVENANCE) in provenance
+    assert "--fail-on high" in provenance
+
+
+def test_html_provenance_without_kev_version() -> None:
+    result = result_for(provenance=replace(PROVENANCE, kev_catalog_version=None))
+
+    assert "<th>CISA KEV catalogue version</th><td>Not available</td>" in render_html(result)
+
+
+# --- HTML content ---
+
+
+def test_html_shows_verdict_disclaimer_and_checks(node_app: ScanResult) -> None:
+    html = render_html(node_app)
+
+    assert '<p class="verdict not-ready">Verdict: NOT READY</p>' in html
+    assert DISCLAIMER in html
+    for title, theme in [
+        ("C1 Component inventory", "Identify and document components (SBOM)"),
+        ("C2 Known exploited", "Reporting of actively exploited vulnerabilities"),
+        ("C3 Critical / high", "No known exploitable vulnerabilities; remediate without delay"),
+        ("C4 Remaining vulnerabilities", "Remediate without delay"),
+        ("C5 Pinned versions", "Reproducible builds, traceable components"),
+    ]:
+        assert f"<td>{title}</td>\n    <td>{theme}</td>" in html
+    assert "On the CISA KEV list" in html
+
+
+def test_disclaimer_comes_before_the_results() -> None:
+    html = render_html(result_for())
+
+    assert html.index(DISCLAIMER) < html.index("<h2>Checks</h2>")
+
+
+def test_empty_sections_still_appear_and_say_none() -> None:
+    html = render_html(result_for())
+
+    for heading in ["Unpinned packages", "Parse warnings", "Scan errors"]:
+        section = html[html.index(f">{heading}</h2>") :]
+        section = section[: section.index("<h2")]
+        assert '<p class="none">None.</p>' in section
+    assert "No known vulnerabilities were found." in html
+
+
+def test_skipped_and_failed_parts_are_listed() -> None:
+    flask = Component("flask", None, Ecosystem.PYPI, is_direct=True)
+    result = result_for(
+        components=(DEMO, flask),
+        warnings=(ParseWarning(7, "Option not followed: -e .", "requirements.txt"),),
+        errors=("OSV lookup failed: HTTP 503",),
+    )
+
+    html = render_html(result)
+
+    assert "<li>flask (PyPI)</li>" in html
+    assert "<tr><td>requirements.txt</td><td>7</td><td>Option not followed: -e .</td></tr>" in html
+    assert "<li>OSV lookup failed: HTTP 503</li>" in html
+    assert "The scan is incomplete." in html
+    assert "No known vulnerabilities were found in the lookups that succeeded." in html
+
+
+def test_complete_scan_has_no_incomplete_notice() -> None:
+    assert "The scan is incomplete." not in render_html(result_for())
+
+
+def test_unknown_warning_is_shown_in_html() -> None:
+    unrated = Finding(DEMO, vulnerability(severity=Severity.UNKNOWN))
+
+    html = render_html(result_for((unrated,)), Severity.CRITICAL)
+
+    assert "Findings without a severity rating." in html
+    assert "<li>SYNTHETIC-1 in demo-pkg 1.0.0</li>" in html
+    assert "Findings without a severity rating." not in render_html(result_for((unrated,)))
+
+
+def test_fix_column() -> None:
+    fixable = Finding(DEMO, vulnerability(id="SYNTHETIC-1", fixed_versions=("1.2.0",)))
+    unfixed = Finding(DEMO, vulnerability(id="SYNTHETIC-2"))
+
+    html = render_html(result_for((fixable, unfixed)))
+
+    assert "Upgrade to 1.2.0" in html
+    assert "No fix available yet: monitor or mitigate" in html
+
+
+def test_cvss_source_shown_only_when_from_a_twin_advisory() -> None:
+    own = Finding(DEMO, vulnerability(id="SYNTHETIC-1", cvss_score=7.5, cvss_source="SYNTHETIC-1"))
+    twin = Finding(DEMO, vulnerability(id="SYNTHETIC-2", cvss_score=8.1, cvss_source="PYSEC-X"))
+
+    html = render_html(result_for((own, twin)))
+
+    assert "CVSS 7.5</small>" in html
+    assert "CVSS 8.1 (from PYSEC-X)</small>" in html
+
+
+def test_template_renders_with_no_components_at_all() -> None:
+    html = render_html(result_for(components=()))
+
+    assert "The 0 components in the SBOM." in html
+
+
+# --- HTML safety (decision D25) ---
+
+
+def test_advisory_text_is_escaped() -> None:
+    hostile = vulnerability(
+        id="SYNTHETIC-<i>1</i>",
+        summary='<script>alert("x")</script><img src=x onerror=alert(1)>',
+    )
+    component = Component("<b>evil</b>", "1.0.0", Ecosystem.NPM, is_direct=True)
+
+    html = render_html(result_for((Finding(component, hostile),), components=(component,)))
+
+    assert "<script" not in html
+    assert "<img" not in html
+    assert "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;" in html
+    assert "&lt;b&gt;evil&lt;/b&gt;" in html
+    assert "SYNTHETIC-&lt;i&gt;1&lt;/i&gt;" in html
+
+
+def test_only_web_links_become_links() -> None:
+    references = (
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "https://github.com/advisories/GHSA-2m8v-572m-ff2v",
+    )
+    finding = Finding(DEMO, vulnerability(references=references))
+
+    html = render_html(result_for((finding,)))
+
+    assert html.count("<a href=") == 1
+    assert '<a href="https://github.com/advisories/GHSA-2m8v-572m-ff2v"' in html
+    assert "javascript:" not in html.lower()
+
+
+def test_quotes_in_a_link_cannot_break_out_of_the_attribute() -> None:
+    finding = Finding(DEMO, vulnerability(references=('https://example.com/"onmouseover="x',)))
+
+    html = render_html(result_for((finding,)))
+
+    assert '"onmouseover' not in html
+    assert 'href="https://example.com/&#34;onmouseover=&#34;x"' in html
+
+
+def test_at_most_three_links_per_finding() -> None:
+    references = tuple(f"https://example.com/{i}" for i in range(5))
+
+    html = render_html(result_for((Finding(DEMO, vulnerability(references=references)),)))
+
+    assert html.count("<a href=") == 3
+    assert "and 2 more in the JSON report" in html
+
+
+@pytest.mark.parametrize(
+    ("url", "allowed"),
+    [
+        ("https://osv.dev/vulnerability/GHSA-1", True),
+        ("http://example.com/advisory", True),
+        ("javascript:alert(1)", False),
+        ("JAVASCRIPT:alert(1)", False),
+        ("data:text/html,hi", False),
+        ("vbscript:msgbox", False),
+        ("ftp://example.com/file", False),
+        ("//example.com/no-scheme", False),
+        ("https://", False),
+        (" https://example.com/leading-space", False),
+        ("java\tscript:alert(1)", False),
+        ("https://example.com/\nnext", False),
+        ("relative/path", False),
+    ],
+)
+def test_web_links(url: str, allowed: bool) -> None:
+    assert web_links([url]) == ([url] if allowed else [])
+
+
+def test_html_is_self_contained(node_app: ScanResult) -> None:
+    html = render_html(node_app)
+
+    assert "<script" not in html
+    assert "<link" not in html
+    assert " src=" not in html
+    assert "@import" not in html
+    assert "url(" not in html
+    assert (
+        '<meta http-equiv="Content-Security-Policy" '
+        "content=\"default-src 'none'; style-src 'unsafe-inline'\">"
+    ) in html

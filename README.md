@@ -33,6 +33,9 @@ Work in progress (Day 3 of 4). Done so far:
 - Scan pipeline: finds the input files, runs every step above and records provenance
   (`src/craready/scanner.py`), tested end to end on fixture projects against fake OSV.dev
   and CISA servers
+- JSON and HTML reports (`src/craready/report/`): verdict, disclaimer, checks, findings,
+  unpinned packages, parse warnings, scan errors, components and provenance. The HTML page
+  is self-contained: inline CSS, no scripts, nothing loaded from elsewhere
 
 The `craready` command does not exist yet. It arrives with the CLI on Day 3.
 

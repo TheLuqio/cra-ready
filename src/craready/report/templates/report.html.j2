@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+{#- Self-contained report: inline CSS, no scripts, nothing loaded from elsewhere (D25).
+    Autoescaping is on, and the security policy below blocks scripts and remote content
+    even if something were ever missed. #}
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRA readiness report: {{ report.project }}</title>
+<style>
+  body { font-family: system-ui, sans-serif; color: #1a1a1a; margin: 2rem auto; max-width: 72rem; padding: 0 1rem; line-height: 1.45; }
+  h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
+  h2 { font-size: 1.2rem; margin-top: 2.2rem; border-bottom: 1px solid #ccc; padding-bottom: 0.2rem; }
+  table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  th, td { border: 1px solid #ccc; padding: 0.35rem 0.5rem; text-align: left; vertical-align: top; }
+  th { background: #f2f2f2; }
+  code { font-size: 0.88rem; word-break: break-all; }
+  .meta { color: #555; margin-top: 0; }
+  .verdict { display: inline-block; font-size: 1.3rem; font-weight: bold; padding: 0.4rem 0.9rem; border-radius: 4px; border: 2px solid; }
+  .verdict.ready { background: #e6f4ea; border-color: #1e7b34; color: #145224; }
+  .verdict.action-needed { background: #fff4e0; border-color: #b26a00; color: #6b4000; }
+  .verdict.not-ready { background: #fde8e8; border-color: #b3261e; color: #7a1a14; }
+  .box { border-left: 4px solid; padding: 0.6rem 0.9rem; margin: 1rem 0; }
+  .disclaimer { border-color: #555; background: #f5f5f5; }
+  .warning { border-color: #b26a00; background: #fff4e0; }
+  .status { font-weight: bold; white-space: nowrap; }
+  .status.pass { color: #1e7b34; }
+  .status.fail { color: #b3261e; }
+  .status.not-checked { color: #b26a00; }
+  .kev { font-weight: bold; color: #b3261e; }
+  .none { color: #555; font-style: italic; }
+  @media print { a { color: inherit; } }
+</style>
+</head>
+<body>
+
+<h1>CRA readiness report: {{ report.project }}</h1>
+<p class="meta">Scanned {{ report.scanned_at | replace("T", " ") | replace("Z", " UTC") }} with {{ report.tool.name }} {{ report.tool.version }}</p>
+
+<p class="verdict {{ report.verdict | css_class }}">Verdict: {{ report.verdict }}</p>
+
+<div class="box disclaimer">
+  <strong>What this report is, and is not.</strong> {{ report.disclaimer }}
+</div>
+
+{% if not report.complete %}
+<div class="box warning">
+  <strong>The scan is incomplete.</strong> Some lookups failed, so the checks that depend on
+  them are NOT CHECKED and the verdict cannot be READY. See <a href="#scan-errors">Scan errors</a>.
+</div>
+{% endif %}
+
+{% if report.unknown_severity_warning %}
+<div class="box warning">
+  <strong>Findings without a severity rating.</strong> {{ report.unknown_severity_warning.message }}
+  <ul>
+  {% for item in report.unknown_severity_warning.findings %}
+    <li>{{ item }}</li>
+  {% endfor %}
+  </ul>
+</div>
+{% endif %}
+
+<h2>Checks</h2>
+<table>
+  <tr><th>Check</th><th>Obligation theme</th><th>Status</th><th>Details</th></tr>
+  {% for check in report.checks %}
+  <tr>
+    <td>{{ check.id }} {{ check.title }}</td>
+    <td>{{ check.obligation_theme }}</td>
+    <td class="status {{ check.status | css_class }}">{{ check.status }}</td>
+    <td>{{ check.details }}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h2>Vulnerabilities</h2>
+<p>
+{% for severity, count in report.severity_counts.items() %}
+  {{ severity | capitalize }}: {{ count }}{{ "," if not loop.last }}
+{% endfor %}
+</p>
+{% if report.findings %}
+<table>
+  <tr><th>Package</th><th>Advisory</th><th>Severity</th><th>Fix</th><th>Summary and references</th></tr>
+  {% for finding in report.findings %}
+  <tr>
+    <td>{{ finding.package.name }} {{ finding.package.version }}<br><small>{{ finding.package.ecosystem }}{{ ", direct" if finding.package.direct else ", indirect" }}</small></td>
+    <td>
+      <code>{{ finding.id }}</code>
+      {% if finding.aliases %}<br><small>{{ finding.aliases | join(", ") }}</small>{% endif %}
+      {% if finding.in_kev %}<br><span class="kev">On the CISA KEV list</span>{% endif %}
+    </td>
+    <td>
+      {{ finding.severity }}
+      {% if finding.cvss_score is not none %}<br><small>CVSS {{ finding.cvss_score }}{{ " (from " ~ finding.cvss_source ~ ")" if finding.cvss_source and finding.cvss_source != finding.id }}</small>{% endif %}
+    </td>
+    <td>{% if finding.upgrade_to %}Upgrade to {{ finding.upgrade_to }}{% else %}No fix available yet: monitor or mitigate{% endif %}</td>
+    <td>
+      {{ finding.summary or "No summary given." }}
+      {% set links = finding.references | web_links %}
+      {% if links %}
+      <br><small>
+      {% for url in links[:3] %}
+        <a href="{{ url }}" rel="noopener noreferrer">{{ url }}</a>{{ "<br>" | safe if not loop.last }}
+      {% endfor %}
+      {% if links | length > 3 %}<br>and {{ links | length - 3 }} more in the JSON report{% endif %}
+      </small>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="none">No known vulnerabilities were found{{ " in the lookups that succeeded" if not report.complete }}.</p>
+{% endif %}
+
+<h2>Unpinned packages</h2>
+<p>These packages have no exact version, so they were not looked up on OSV.dev.</p>
+{% if report.unpinned_components %}
+<ul>
+  {% for component in report.unpinned_components %}
+  <li>{{ component.name }} ({{ component.ecosystem }})</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="none">None.</p>
+{% endif %}
+
+<h2>Parse warnings</h2>
+<p>Parts of the input files that could not be used, and were skipped.</p>
+{% if report.parse_warnings %}
+<table>
+  <tr><th>File</th><th>Line</th><th>Warning</th></tr>
+  {% for warning in report.parse_warnings %}
+  <tr><td>{{ warning.file or "" }}</td><td>{{ warning.line if warning.line is not none else "" }}</td><td>{{ warning.message }}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="none">None.</p>
+{% endif %}
+
+<h2 id="scan-errors">Scan errors</h2>
+<p>Lookups that failed. When there are any, the results are incomplete.</p>
+{% if report.scan_errors %}
+<ul>
+  {% for error in report.scan_errors %}
+  <li>{{ error }}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="none">None.</p>
+{% endif %}
+
+<h2>Components</h2>
+<p>The {{ report.components | length }} components in the SBOM.</p>
+{% if report.components %}
+<table>
+  <tr><th>Name</th><th>Version</th><th>Ecosystem</th><th>Dependency</th><th>Package URL</th></tr>
+  {% for component in report.components %}
+  <tr>
+    <td>{{ component.name }}</td>
+    <td>{{ component.version or "not pinned" }}</td>
+    <td>{{ component.ecosystem }}</td>
+    <td>{{ "direct" if component.direct else "indirect" }}</td>
+    <td><code>{{ component.purl }}</code></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="none">None.</p>
+{% endif %}
+
+<h2>Provenance</h2>
+<table>
+  <tr><th>Scan date and time</th><td>{{ report.scanned_at | replace("T", " ") | replace("Z", " UTC") }}</td></tr>
+  <tr><th>Tool</th><td>{{ report.tool.name }} {{ report.provenance.tool_version }}</td></tr>
+  <tr><th>Input files</th><td>{{ report.provenance.input_files | join(", ") }}</td></tr>
+  <tr><th>Vulnerability source</th><td>{{ report.provenance.vulnerability_source }}</td></tr>
+  <tr><th>CISA KEV catalogue version</th><td>{{ report.provenance.kev_catalog_version or "Not available" }}</td></tr>
+  <tr><th>Cache</th><td>{{ report.provenance.cache_summary }}</td></tr>
+  <tr><th>Build gate</th><td>{% if report.fail_on %}--fail-on {{ report.fail_on }}{% else %}Not used{% endif %}</td></tr>
+</table>
+
+</body>
+</html>

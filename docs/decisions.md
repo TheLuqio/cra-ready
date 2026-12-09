@@ -392,3 +392,35 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** `osv_client.py` passing on `make_client` for the CLI (keeps
   the old wording but hides where the client comes from), or `cli.py` building an
   `httpx.Client` itself (a second place that knows the User-Agent and timeout).
+
+## D25. Report contents, JSON format and HTML safety
+
+- **Decision:** `report/render.py` builds one plain-data view of a scan (`report_data()`),
+  and both formats are rendered from it: `render_json()` writes it as JSON with
+  `"report_format": 1`, and `render_html()` fills the Jinja2 template
+  `report/templates/report.html.j2`. Both functions are pure and return strings.
+  - **Contents, in this order:** the verdict; a visible disclaimer (the report states
+    what the tool checked, not whether the product complies with the CRA, and is not
+    legal advice); a notice when the scan is incomplete; the D20 warning listing UNKNOWN
+    findings when `--fail-on` is `high` or `critical`; the checks with the spec's titles
+    and obligation themes; the findings; then separate sections for unpinned packages,
+    parse warnings and scan errors, which appear even when empty and then say "None";
+    the component inventory; and provenance (scan date and time in UTC, tool version,
+    input files, OSV.dev as the vulnerability source, KEV catalogue version, how many
+    lookup results came from the cache and how many were fetched, and the build gate).
+  - **No article numbers:** the report uses only the obligation themes from the spec.
+  - **HTML safety:** advisory text comes from outside the tool, so autoescaping is on
+    for the whole template. Only plain `http`/`https` URLs become links, because
+    escaping does not stop a `javascript:` link. The page has inline CSS only, no
+    scripts and no external resources, and a Content-Security-Policy that blocks
+    scripts and remote content as a second line of defence. Links carry
+    `rel="noopener noreferrer"` and the page sets `no-referrer`, so opening an advisory
+    does not tell its site where the report was viewed.
+  - The HTML shows at most three links per finding; the JSON keeps them all.
+- **Reason:** one data view keeps the two formats consistent and lets the tests check the
+  content once. A version field lets readers of the JSON detect format changes. Showing
+  empty sections makes it visible that nothing was skipped silently. A self-contained
+  page opens offline, can be archived as CI output, and loads nothing from third parties.
+- **Alternative considered:** separate code for each format (they would drift apart), or
+  a report that loads a CSS framework or scripts from a CDN (needs a network connection,
+  and gives a third party a way into the page).
