@@ -128,15 +128,39 @@ the comparison below counts (package, vulnerability) pairs.
 Five (package, vulnerability) pairs were found by one tool only; all five were found by CRA
 Ready and not by the other tool. Each was checked against its entry in the GitHub Advisory
 Database (looked up on 2026-12-10): the affected range, the dates and the review status.
-All five advisories are reviewed and none is withdrawn.
+All five advisories are reviewed and none is withdrawn. In short: three true findings that
+pip-audit's PyPI service did not have yet, one false positive caused by the data, and one
+advisory that contradicts itself. None of the five comes from an error in CRA Ready's logic.
 
 | Project | Compared with | Package | Vulnerability | Explanation |
 |---|---|---|---|---|
 | `pygoat` | pip-audit (pypi) | oauthlib | GHSA-7984-qgvg-3j9c (CVE-2026-118669) | **True finding.** The advisory is reviewed (published 2026-10-30) and its range, `< 4.0.0`, includes the installed version 3.2.2. pip-audit finds it with the OSV service but not with the PyPI service, so it is a difference in data source: PyPI's vulnerability data did not list it at the time of the scan. |
 | `pygoat` | pip-audit (pypi) | oauthlib | GHSA-hj66-6f7g-4r5v (CVE-2026-49264, PYSEC-2026-4113) | **True finding.** The advisory is reviewed (published 2026-09-29, updated 10-13) and its range, `>= 0.6.1, <= 3.3.1`, includes the installed version 3.2.2. pip-audit finds it with the OSV service but not with the PyPI service, so it is a difference in data source: PyPI's vulnerability data did not list it at the time of the scan. |
 | `pygoat` | pip-audit (pypi) | pillow | GHSA-rfgq-q3w2-pmv2 (CVE-2026-112898) | **True finding.** The advisory is reviewed (published 2026-10-21) and its range, `>= 9.1.0, < 13.0.0`, includes the installed version 12.1.0. pip-audit finds it with the OSV service but not with the PyPI service, so it is a difference in data source: PyPI's vulnerability data did not list it at the time of the scan. |
-| `juice-shop` | npm audit | messageformat | GHSA-xfqm-j7pc-xrfc (CVE-2025-57349) | Under investigation. The advisory (published 2025-09-24) gives the range `< 2.3.0`, which excludes the installed 2.3.0, but names 3.0.0-beta.0 as the first patched version, which implies 2.3.0 is affected. npm audit follows the range; OSV.dev follows the patched version. |
-| `uptime-kuma-master` | npm audit | vue-i18n | GHSA-mp7h-j8pr-w35w (CVE-2026-144409) | Under investigation; probably a false positive. The advisory (published 2026-12-04) is patched in 11.4.14, and the installed 11.4.24 is newer. Its only unpatched range is `>= 7.0.0, < 9.0.0`, which does not include 11.4.24 either. |
+| `juice-shop` | npm audit | messageformat | GHSA-xfqm-j7pc-xrfc (CVE-2025-57349) | **Not decided: the advisory contradicts itself.** Its range is `< 2.3.0`, which excludes the installed 2.3.0, but its first patched version is 3.0.0-beta.0, which implies 2.3.0 is affected. In the OSV record the range is `introduced: 0, fixed: 3.0.0-beta.0`, so OSV.dev reports 2.3.0; npm audit follows the range. CRA Ready reports what OSV.dev returns; whether 2.3.0 is really affected can only be settled from the package's fix. |
+| `uptime-kuma-master` | npm audit | vue-i18n | GHSA-mp7h-j8pr-w35w (CVE-2026-144409) | **False positive, caused by the data source.** The installed 11.4.24 is not affected (see the evidence below). OSV.dev reports it as affected because of how the advisory's unpatched range is stored, not because of CRA Ready's logic. |
+
+#### Evidence for the vue-i18n false positive
+
+The GitHub Advisory Database lists three ranges for `vue-i18n` (looked up on 2026-12-10):
+
+| Range | First patched version |
+|---|---|
+| `>= 7.0.0, < 9.0.0` | none |
+| `>= 9.0.0, <= 11.4.13` | 11.4.14 |
+| `>= 12.0.0-alpha.1, <= 12.0.0-alpha.4` | 12.0.0-alpha.5 |
+
+The installed 11.4.24 is in none of them. The OSV record (`api.osv.dev`, modified
+2026-12-05) stores the first range as a single event, `{"introduced": "7.0.0"}`, with no
+end. The upper bound `< 9.0.0` appears only in `database_specific.last_known_affected_version_range`,
+a field that OSV.dev's matching does not use. So OSV.dev treats every version from 7.0.0
+upwards as affected. npm audit reads GitHub's ranges directly and does not report it.
+
+CRA Ready deliberately does not work around this. It asks OSV.dev which advisories affect
+each installed version (decision D17) and does not evaluate version ranges itself, so it
+reports the finding. Adding its own range logic for one data error would make it disagree
+with its data source in ways that are hard to test.
+A correction for the GitHub Advisory Database is being prepared.
 
 ### KEV matches
 
