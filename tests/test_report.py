@@ -601,6 +601,15 @@ def test_fix_first_section_follows_the_checks(node_app: ScanResult) -> None:
     ) in section
 
 
+def test_fix_first_intro_states_the_order(node_app: ScanResult) -> None:
+    text = " ".join(render_html(node_app).split())
+
+    assert (
+        "Packages with a malicious release come first, then those with findings on the "
+        "CISA KEV list, then those with the most severe findings."
+    ) in text
+
+
 def test_fix_first_in_json(node_app: ScanResult) -> None:
     first = report_data(node_app)["fix_first"][0]
 
