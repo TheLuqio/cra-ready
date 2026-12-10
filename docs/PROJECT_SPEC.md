@@ -135,26 +135,32 @@ cra-ready/
 ├── pyproject.toml
 ├── src/craready/
 │   ├── cli.py
+│   ├── config.py           # (added: all constants in one place)
 │   ├── models.py
 │   ├── parsers/
 │   │   ├── requirements_txt.py
 │   │   └── npm_lock.py
 │   ├── sbom.py
+│   ├── osv_records.py      # (added: OSV record conversion, see D13)
 │   ├── osv_client.py
+│   ├── fetch.py            # (added: HTTP transport with one retry, see D16)
 │   ├── kev.py
 │   ├── cache.py
 │   ├── scoring.py
 │   ├── cra_checks.py
 │   ├── scanner.py          # (added: the scan pipeline, see D23)
 │   ├── remediation.py      # (added: "What to fix first", see D26)
+│   ├── schemas/            # (added: official CycloneDX 1.5 schemas, see D4)
 │   └── report/
 │       ├── render.py
 │       └── templates/report.html.j2
+├── scripts/                # (added: the evaluation, see docs/evaluation.md)
 ├── tests/
 │   ├── fixtures/          # sample dependency files, recorded API responses
 │   └── test_*.py
 ├── docs/
 │   ├── PROJECT_SPEC.md
+│   ├── decisions.md        # (added: design decisions D1-D30)
 │   ├── architecture.md
 │   └── evaluation.md
 ├── examples/

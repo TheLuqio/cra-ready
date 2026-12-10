@@ -26,7 +26,8 @@ A scan runs in one pipeline, from the dependency files to the report:
    severity from its highest CVSS score, or from its label when there is no score.
 4. **KEV.** The CISA Known Exploited Vulnerabilities catalogue is downloaded, and every
    finding whose CVE is on it is marked as known to be exploited.
-5. **Scoring.** Findings are ranked (KEV first, then by severity), and for each one the
+5. **Scoring.** Findings are ranked (malicious packages first, then KEV, then by
+   severity), and for each one the
    tool works out whether a fixed version newer than the installed one exists.
 6. **Checks.** Checks C1 to C5 turn the results into PASS, FAIL or NOT CHECKED, and
    the checks decide the verdict: READY, ACTION NEEDED or NOT READY.
