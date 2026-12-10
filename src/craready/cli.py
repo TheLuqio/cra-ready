@@ -25,7 +25,12 @@ from craready.fetch import make_client
 from craready.models import ScanOutput, ScanResult, Severity
 from craready.report.render import render_html, render_json
 from craready.scanner import InputError, find_inputs, scan_project
-from craready.scoring import count_by_severity, failing_findings, unknown_findings
+from craready.scoring import (
+    count_by_severity,
+    failing_findings,
+    malicious_findings,
+    unknown_findings,
+)
 
 # "\b" stops Click from rewrapping the table into one paragraph.
 EXIT_CODES_HELP = f"""\b
@@ -119,6 +124,9 @@ def console_summary(
     """The short text printed after a scan. Plain ASCII, so every console can show it."""
     counts = count_by_severity(result.findings)
     severities = ", ".join(f"{n} {s.value.lower()}" for s, n in counts.items())
+    malicious = len(malicious_findings(result.findings))
+    if malicious:
+        severities = f"{malicious} malicious, {severities}"
     kev = sum(f.in_kev for f in result.findings)
     lines = [
         f"Verdict: {result.verdict.value} ({result.project_name})",

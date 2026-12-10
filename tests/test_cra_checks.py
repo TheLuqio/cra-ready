@@ -305,3 +305,49 @@ def test_recorded_systeminformation_is_not_ready() -> None:
     )
     assert results["C3"].status is CheckStatus.FAIL
     assert verdict(results.values()) is Verdict.NOT_READY
+
+
+# --- Malicious packages (decision D30) ---
+
+
+def malicious(fixed: tuple[str, ...] = ()) -> Finding:
+    vulnerability = Vulnerability(
+        "MAL-2023-462", ("GHSA-xv2f-5jw4-v95m",), "Malicious code in fsevents",
+        Severity.UNKNOWN, None, fixed, (),
+    )  # fmt: skip
+    return Finding(Component("fsevents", "1.2.9", Ecosystem.NPM, is_direct=False), vulnerability)
+
+
+def test_a_malicious_package_without_a_fix_fails_c3_and_is_not_ready() -> None:
+    results = checks([malicious()])
+
+    assert status(results) == {
+        "C1": "PASS", "C2": "PASS", "C3": "FAIL", "C4": "PASS", "C5": "PASS"
+    }  # fmt: skip
+    assert results["C3"].details == (
+        "1 malicious package release, to remove or replace: MAL-2023-462 in fsevents 1.2.9."
+    )
+    assert verdict(results.values()) is Verdict.NOT_READY
+
+
+def test_c3_names_malicious_packages_and_fixable_serious_findings() -> None:
+    results = checks([malicious(fixed=("1.2.11",)), finding(Severity.HIGH, fixed=("2.0.0",))])
+
+    assert results["C3"].details == (
+        "1 malicious package release, to remove or replace: MAL-2023-462 in fsevents 1.2.9. "
+        "1 critical or high vulnerability with a fixed version available: "
+        "SYNTHETIC-1 in demo-pkg 1.0.0."
+    )
+
+
+def test_c4_leaves_malicious_packages_to_c3() -> None:
+    results = checks([malicious(), finding(Severity.UNKNOWN)])
+
+    assert results["C4"].details == "1 remaining vulnerability: 1 of unknown severity."
+
+
+def test_c3_pass_mentions_malicious_packages() -> None:
+    assert checks()["C3"].details == (
+        "No malicious package, and no critical or high vulnerability with a fixed version "
+        "available."
+    )

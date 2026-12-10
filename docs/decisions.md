@@ -293,6 +293,8 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** "Any fixed version listed" for fix availability (wrong in the
   release-line case), or a full semantic-versioning library for npm versions (another
   dependency; `packaging` handles the versions in the recorded data).
+- **Changed by D30:** malicious-package findings now rank before KEV findings and are not
+  counted under any severity.
 
 ## D20. Which findings fail the build with `--fail-on`
 
@@ -315,6 +317,8 @@ One short entry per decision: what was decided, why, and what else was considere
   use), or KEV findings follow the threshold like any other (a LOW-rated KEV finding would
   pass `--fail-on high` although the verdict is NOT READY).
   Implemented as `failing_findings()` and `unknown_findings()` in `scoring.py`.
+- **Changed by D30:** a malicious-package finding also always fails, at every threshold,
+  and is never listed among the UNKNOWN findings.
 
 ## D21. Check C4 covers every finding that C3 does not
 
@@ -331,6 +335,8 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Alternative considered:** Keep the spec's C4 (leaves the gap above), or make unfixed
   critical findings fail C3 (contradicts the spec's wording of C3 and gives the user a
   NOT READY verdict that no upgrade can resolve).
+- **Changed by D30:** malicious-package findings belong to C3, whatever their severity and
+  whether or not a fix exists, so C4 leaves them out.
 
 ## D22. Checks have three states, and missing data is never a pass
 
@@ -539,3 +545,35 @@ One short entry per decision: what was decided, why, and what else was considere
   old convention, easy to forget), or set the home folder through an environment
   variable (the cache path is computed when `config.py` is imported, so it would have
   to happen before any import).
+
+## D30. Malicious-package records are flagged, fail C3 and the gate, and rank first
+
+- **Decision:** a vulnerability is malicious if its id or any alias starts with `MAL-`
+  (`Vulnerability.is_malicious`, computed from the ids like the purl in D6). OSV.dev
+  publishes reports of malicious package releases under these ids, for example
+  MAL-2023-462 for fsevents 1.2.9. A malicious finding:
+  - fails check C3, with or without a fixed version, so the verdict is NOT READY; C4
+    leaves it out;
+  - fails `--fail-on` at every threshold, like a KEV finding;
+  - ranks first, before KEV findings, in the vulnerability list and in "What to fix
+    first", whose line adds "remove or replace it";
+  - is shown as MALICIOUS, never UNKNOWN: it is not counted under any severity, has its
+    own count (`malicious_findings` in the JSON, "N malicious" in the console) and is
+    never listed in the UNKNOWN warning. In the JSON its `severity` is `"MALICIOUS"` and
+    `malicious` is `true`.
+- **Reason:** these records report code written by an attacker, not a weakness, and carry
+  no CVSS score or severity label, so they used to be UNKNOWN: they failed only C4 and
+  only `--fail-on medium`, and appeared among findings to "review by hand". A malicious
+  package already in the build is at least as urgent as an exploited vulnerability, so it
+  ranks first and blocks the verdict and the gate. It must be removed or replaced even
+  when no fixed version exists, which is why C3's "fix available" condition does not
+  apply to it.
+- **Limits:** only records that carry a `MAL-` id or alias are detected. A GitHub malware
+  advisory that OSV.dev does not link to a `MAL-` id is treated like any other advisory.
+  C3 keeps its title "Critical / high", although it now also covers malicious packages.
+- **Alternative considered:** rate malicious records as CRITICAL. That invents a CVSS
+  band for records without a score, mixes them into the severity counts, and still lets
+  them through: C3 fails only critical findings that have a fix, and a malicious package
+  often has none (the whole package is malware), so the verdict could stay ACTION NEEDED.
+  A separate check C6 was also considered; it would add a check outside the
+  specification's five.

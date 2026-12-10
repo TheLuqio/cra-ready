@@ -1,7 +1,8 @@
 """CRA readiness checks C1-C5 and the verdict. Pure: no network, no files.
 
 Titles and obligation themes use the wording of the specification, section 4. The checks
-state what the tool tested, not whether a product complies. See docs/decisions.md D21, D22.
+state what the tool tested, not whether a product complies. See docs/decisions.md D21,
+D22 and D30.
 """
 
 from collections.abc import Iterable, Sequence
@@ -102,22 +103,39 @@ def _c2_known_exploited(
 
 
 def _c3_critical_high(findings: Sequence[Finding], data_complete: bool) -> CheckResult:
-    fixable = [f for f in findings if f.vulnerability.severity in _SERIOUS and has_fix(f)]
-    if fixable:
-        return _result(
-            "C3",
-            CheckStatus.FAIL,
-            f"{_count(len(fixable), _SERIOUS_SINGULAR, _SERIOUS_PLURAL)} with a fixed version "
-            f"available: {_list(fixable)}.",
+    """Also fails on any malicious package, with or without a fixed version (D30)."""
+    malicious = [f for f in findings if f.vulnerability.is_malicious]
+    fixable = [
+        f
+        for f in findings
+        if f.vulnerability.severity in _SERIOUS and has_fix(f) and not f.vulnerability.is_malicious
+    ]
+    problems = []
+    if malicious:
+        problems.append(
+            f"{_count(len(malicious), 'malicious package release')}, to remove or replace: "
+            f"{_list(malicious)}."
         )
+    if fixable:
+        problems.append(
+            f"{_count(len(fixable), _SERIOUS_SINGULAR, _SERIOUS_PLURAL)} with a fixed version "
+            f"available: {_list(fixable)}."
+        )
+    if problems:
+        return _result("C3", CheckStatus.FAIL, " ".join(problems))
     if not data_complete:
         return _result("C3", CheckStatus.NOT_CHECKED, _INCOMPLETE)
     return _result(
-        "C3", CheckStatus.PASS, "No critical or high vulnerability has a fixed version available."
+        "C3",
+        CheckStatus.PASS,
+        "No malicious package, and no critical or high vulnerability with a fixed version "
+        "available.",
     )
 
 
 def _c4_remaining(findings: Sequence[Finding], data_complete: bool) -> CheckResult:
+    """Everything C3 does not cover (D21); malicious packages are C3's (D30)."""
+    findings = [f for f in findings if not f.vulnerability.is_malicious]
     groups = {
         "medium": [f for f in findings if f.vulnerability.severity is Severity.MEDIUM],
         "low": [f for f in findings if f.vulnerability.severity is Severity.LOW],

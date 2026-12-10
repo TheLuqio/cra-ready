@@ -30,7 +30,7 @@
   .status.pass { color: #1e7b34; }
   .status.fail { color: #b3261e; }
   .status.not-checked { color: #b26a00; }
-  .kev { font-weight: bold; color: #b3261e; }
+  .kev, .malicious { font-weight: bold; color: #b3261e; }
   .none { color: #555; font-style: italic; }
   @media print { a { color: inherit; } }
 </style>
@@ -97,6 +97,7 @@ come first, then those with the most severe findings.</p>
 
 <h2>Vulnerabilities</h2>
 <p>
+{% if report.malicious_findings %}<span class="malicious">Malicious: {{ report.malicious_findings }}</span>,{% endif %}
 {% for severity, count in report.severity_counts.items() %}
   {{ severity | capitalize }}: {{ count }}{{ "," if not loop.last }}
 {% endfor %}
@@ -110,6 +111,7 @@ come first, then those with the most severe findings.</p>
     <td>
       <code class="id">{{ finding.id }}</code>
       {% if finding.aliases %}<br><small>{% for alias in finding.aliases %}<span class="id">{{ alias }}</span>{{ ", " if not loop.last }}{% endfor %}</small>{% endif %}
+      {% if finding.malicious %}<br><span class="malicious">Malicious package</span>{% endif %}
       {% if finding.in_kev %}<br><span class="kev">On the CISA KEV list</span>{% endif %}
     </td>
     <td>

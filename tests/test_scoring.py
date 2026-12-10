@@ -9,10 +9,12 @@ from craready.scoring import (
     count_by_severity,
     failing_findings,
     has_fix,
+    malicious_findings,
     mark_kev,
     meets_threshold,
     rank_findings,
     score_findings,
+    severity_label,
     unknown_findings,
     upgrade_target,
 )
@@ -278,3 +280,50 @@ def test_unknown_findings_are_listed() -> None:
     rated = finding("SYNTHETIC-2", severity=Severity.HIGH)
 
     assert unknown_findings([rated, unrated]) == (unrated,)
+
+
+# --- Malicious packages (decision D30) ---
+
+
+def malicious(**changes: object) -> Finding:
+    """Like MAL-2023-462: no severity, no CVSS score, a GHSA alias."""
+    settings: dict = {"severity": Severity.UNKNOWN, "name": "fsevents", **changes}
+    return finding("MAL-2023-462", aliases=("GHSA-xv2f-5jw4-v95m",), **settings)
+
+
+def test_malicious_packages_rank_first_ahead_of_kev_and_critical() -> None:
+    kev = finding("KEV-1", severity=Severity.LOW, in_kev=True)
+    critical = finding("CRIT-1", severity=Severity.CRITICAL, score=9.8)
+
+    ranked = rank_findings([critical, kev, malicious()])
+
+    assert [f.vulnerability.id for f in ranked] == ["MAL-2023-462", "KEV-1", "CRIT-1"]
+
+
+def test_malicious_packages_are_counted_apart_from_the_severities() -> None:
+    findings = [malicious(), finding(severity=Severity.UNKNOWN)]
+
+    assert count_by_severity(findings)[Severity.UNKNOWN] == 1
+    assert sum(count_by_severity(findings).values()) == 1
+    assert malicious_findings(findings) == (findings[0],)
+
+
+def test_malicious_packages_are_labelled_malicious_never_unknown() -> None:
+    assert severity_label(malicious()) == "MALICIOUS"
+    assert severity_label(finding(severity=Severity.UNKNOWN)) == "UNKNOWN"
+    assert severity_label(finding(severity=Severity.HIGH)) == "HIGH"
+
+
+@pytest.mark.parametrize("threshold", [Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM])
+def test_malicious_packages_fail_every_threshold(threshold: Severity) -> None:
+    assert failing_findings([malicious()], threshold) == (malicious(),)
+
+
+def test_malicious_packages_fail_even_with_a_severity_below_the_threshold() -> None:
+    low = malicious(severity=Severity.LOW)
+    assert failing_findings([low], Severity.CRITICAL) == (low,)
+
+
+def test_malicious_packages_are_not_reported_as_unknown_severity() -> None:
+    unknown = finding(severity=Severity.UNKNOWN)
+    assert unknown_findings([malicious(), unknown]) == (unknown,)

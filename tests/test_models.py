@@ -157,3 +157,20 @@ def test_kev_catalog_defaults() -> None:
     assert "CVE-2021-44228" in catalog.cve_ids
     assert catalog.catalog_version is None
     assert catalog.error is None
+
+
+# --- Malicious packages (decision D30) ---
+
+
+def test_a_mal_id_marks_a_malicious_package() -> None:
+    malicious = dataclasses.replace(make_vulnerability(), id="MAL-2023-462", aliases=())
+    assert malicious.is_malicious
+
+
+def test_a_mal_alias_marks_a_malicious_package_in_any_case() -> None:
+    vulnerability = dataclasses.replace(make_vulnerability(), aliases=(" mal-2023-462",))
+    assert vulnerability.is_malicious
+
+
+def test_ordinary_advisories_are_not_malicious() -> None:
+    assert not make_vulnerability().is_malicious

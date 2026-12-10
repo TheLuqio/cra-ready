@@ -1,4 +1,4 @@
-"""Mark, rank, count and gate findings. Pure: no network, no files. See D19 and D20.
+"""Mark, rank, count and gate findings. Pure: no network, no files. See D19, D20, D30.
 
 Severity itself is computed earlier, in osv_records.py (D13, D14).
 """
@@ -9,6 +9,8 @@ from dataclasses import replace
 from packaging.version import InvalidVersion, Version
 
 from craready.models import Finding, KevCatalog, Severity
+
+MALICIOUS = "MALICIOUS"
 
 
 def score_findings(findings: Iterable[Finding], catalog: KevCatalog) -> tuple[Finding, ...]:
@@ -69,14 +71,16 @@ def parse_version(version: str | None) -> Version | None:
 
 
 def rank_findings(findings: Iterable[Finding]) -> tuple[Finding, ...]:
-    """Sort: KEV first, then severity, then CVSS score, then package name, version and id."""
+    """Sort: malicious packages first, then KEV, then severity, then CVSS score, then
+    package name, version and id."""
     return tuple(sorted(findings, key=_urgency))
 
 
-def _urgency(finding: Finding) -> tuple[bool, int, float, str, str, str]:
+def _urgency(finding: Finding) -> tuple[bool, bool, int, float, str, str, str]:
     vulnerability = finding.vulnerability
     score = vulnerability.cvss_score if vulnerability.cvss_score is not None else -1.0
     return (
+        not vulnerability.is_malicious,
         not finding.in_kev,
         -vulnerability.severity.rank,
         -score,
@@ -87,11 +91,25 @@ def _urgency(finding: Finding) -> tuple[bool, int, float, str, str, str]:
 
 
 def count_by_severity(findings: Iterable[Finding]) -> dict[Severity, int]:
-    """Number of findings per severity; every severity is present, most severe first."""
+    """Number of findings per severity; every severity is present, most severe first.
+    Malicious packages are not counted here: they are counted on their own (D30)."""
     counts = dict.fromkeys(sorted(Severity, key=lambda s: -s.rank), 0)
     for finding in findings:
-        counts[finding.vulnerability.severity] += 1
+        if not finding.vulnerability.is_malicious:
+            counts[finding.vulnerability.severity] += 1
     return counts
+
+
+def malicious_findings(findings: Iterable[Finding]) -> tuple[Finding, ...]:
+    """Findings that report a malicious package release (decision D30)."""
+    return tuple(f for f in findings if f.vulnerability.is_malicious)
+
+
+def severity_label(finding: Finding) -> str:
+    """The severity shown in reports: MALICIOUS for a malicious package, never UNKNOWN."""
+    if finding.vulnerability.is_malicious:
+        return MALICIOUS
+    return finding.vulnerability.severity.value
 
 
 def meets_threshold(severity: Severity, threshold: Severity) -> bool:
@@ -102,19 +120,25 @@ def meets_threshold(severity: Severity, threshold: Severity) -> bool:
 def failing_findings(findings: Iterable[Finding], threshold: Severity) -> tuple[Finding, ...]:
     """Findings that fail the build for `--fail-on threshold` (decision D20).
 
-    A KEV finding always fails. A rated finding fails if it meets the threshold. An UNKNOWN
-    finding fails only when the threshold is MEDIUM or lower.
+    A malicious package (D30) and a KEV finding always fail. A rated finding fails if it
+    meets the threshold. An UNKNOWN finding fails only when the threshold is MEDIUM or lower.
     """
     unknown_fails = threshold.rank <= Severity.MEDIUM.rank
     return tuple(
         f
         for f in findings
-        if f.in_kev
+        if f.vulnerability.is_malicious
+        or f.in_kev
         or meets_threshold(f.vulnerability.severity, threshold)
         or (unknown_fails and f.vulnerability.severity is Severity.UNKNOWN)
     )
 
 
 def unknown_findings(findings: Iterable[Finding]) -> tuple[Finding, ...]:
-    """Findings without any severity information, for the report's warning (decision D20)."""
-    return tuple(f for f in findings if f.vulnerability.severity is Severity.UNKNOWN)
+    """Findings without any severity information, for the report's warning (decision D20).
+    A malicious package is never among them: it always fails (D30)."""
+    return tuple(
+        f
+        for f in findings
+        if f.vulnerability.severity is Severity.UNKNOWN and not f.vulnerability.is_malicious
+    )

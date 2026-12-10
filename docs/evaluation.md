@@ -192,6 +192,12 @@ Two findings matched the CISA KEV catalogue (version 2026.12.09):
   weakness, and carry no CVSS score or severity, so the finding is UNKNOWN. npm audit reports
   the same advisory.
 
+  This finding led to decision D30, made after the run: a `MAL-` record is now shown as
+  MALICIOUS instead of UNKNOWN, fails check C3 and `--fail-on` at every threshold, and ranks
+  first. The tables above come from the version before D30; for `nodegoat` the Unknown
+  column would be 0 and the finding would be counted as malicious. Its verdict stays NOT
+  READY, which it already was because of its critical and high findings.
+
 ## Threats to validity
 
 - **Shared data sources.** pip-audit with `--vulnerability-service osv` uses the same data

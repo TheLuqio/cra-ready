@@ -112,6 +112,7 @@ def test_json_structure() -> None:
         "checks",
         "fix_first",
         "severity_counts",
+        "malicious_findings",
         "findings",
         "unpinned_components",
         "parse_warnings",
@@ -543,6 +544,7 @@ def advice(**changes: object) -> FixAdvice:
         findings=3,
         kev_fixed=0,
         kev_findings=0,
+        malicious_findings=0,
         highest_severity=Severity.HIGH,
         crosses_major=False,
     )
@@ -620,3 +622,64 @@ def test_notices_are_shown_in_both_formats() -> None:
         "The cache file could not be opened.</div>"
     ) in render_html(result)
     assert "<strong>Notice.</strong>" not in render_html(result_for())
+
+
+# --- Malicious packages (decision D30) ---
+
+FSEVENTS = Component("fsevents", "1.2.9", Ecosystem.NPM, is_direct=False)
+
+
+def malicious_result() -> ScanResult:
+    """A result with MAL-2023-462: no severity, no CVSS score, a fixed version."""
+    malicious = vulnerability(
+        id="MAL-2023-462",
+        aliases=("GHSA-xv2f-5jw4-v95m",),
+        summary="Malicious code in fsevents",
+        severity=Severity.UNKNOWN,
+        fixed_versions=("1.2.11",),
+    )
+    return result_for((Finding(FSEVENTS, malicious),), components=(FSEVENTS,))
+
+
+def test_json_labels_malicious_packages_and_counts_them_apart() -> None:
+    data = json.loads(render_json(malicious_result(), Severity.HIGH))
+
+    finding = data["findings"][0]
+    assert (finding["severity"], finding["malicious"]) == ("MALICIOUS", True)
+    assert data["malicious_findings"] == 1
+    assert data["severity_counts"]["UNKNOWN"] == 0
+    assert data["unknown_severity_warning"] is None  # it fails the gate, so no warning
+
+
+def test_json_of_an_ordinary_finding_is_not_malicious() -> None:
+    data = json.loads(render_json(result_for((Finding(DEMO, vulnerability()),))))
+
+    assert (data["findings"][0]["malicious"], data["malicious_findings"]) == (False, 0)
+
+
+def test_what_to_fix_first_says_to_remove_or_replace_a_malicious_release() -> None:
+    first = json.loads(render_json(malicious_result()))["fix_first"][0]
+
+    assert first["highest_severity"] == "MALICIOUS"
+    assert first["malicious_findings"] == 1
+    assert first["summary"] == (
+        "fsevents 1.2.9: upgrade to 1.2.11. Fixes its only finding. "
+        "This release is reported as a malicious package: remove or replace it."
+    )
+
+
+def test_what_to_fix_first_without_a_fix_still_says_to_remove_it() -> None:
+    line = fix_summary(advice(upgrade_to=None, fixed=0, malicious_findings=1))
+
+    assert line.endswith(
+        "monitor or mitigate. This release is reported as a malicious package: "
+        "remove or replace it."
+    )
+
+
+def test_html_marks_malicious_packages() -> None:
+    html = render_html(malicious_result())
+
+    assert '<span class="malicious">Malicious: 1</span>' in html
+    assert '<span class="malicious">Malicious package</span>' in html
+    assert "MALICIOUS" in html

@@ -14,7 +14,14 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from craready.config import CACHE_MAX_AGE_SECONDS, TOOL_NAME
 from craready.models import Component, Finding, FixAdvice, Provenance, ScanResult, Severity
 from craready.remediation import what_to_fix_first
-from craready.scoring import count_by_severity, unknown_findings, upgrade_target
+from craready.scoring import (
+    MALICIOUS,
+    count_by_severity,
+    malicious_findings,
+    severity_label,
+    unknown_findings,
+    upgrade_target,
+)
 
 # Increase when the JSON structure changes in a way that could break its readers.
 REPORT_FORMAT = 1
@@ -67,6 +74,7 @@ def report_data(result: ScanResult, fail_on: Severity | None = None) -> dict[str
         ],
         "fix_first": [_fix_advice(advice) for advice in what_to_fix_first(result.findings)],
         "severity_counts": {s.value: n for s, n in count_by_severity(result.findings).items()},
+        "malicious_findings": len(malicious_findings(result.findings)),
         "findings": [_finding(f) for f in result.findings],
         "unpinned_components": [_component(c) for c in result.components if c.version is None],
         "parse_warnings": [
@@ -87,11 +95,12 @@ def _finding(finding: Finding) -> dict[str, Any]:
         "id": vulnerability.id,
         "aliases": list(vulnerability.aliases),
         "summary": vulnerability.summary,
-        "severity": vulnerability.severity.value,
+        "severity": severity_label(finding),
         "cvss_score": vulnerability.cvss_score,
         "cvss_vector": vulnerability.cvss_vector,
         "cvss_source": vulnerability.cvss_source,
         "in_kev": finding.in_kev,
+        "malicious": vulnerability.is_malicious,
         "package": _component(finding.component),
         "fixed_versions": list(vulnerability.fixed_versions),
         "upgrade_to": upgrade_target(finding),
@@ -107,7 +116,10 @@ def _fix_advice(advice: FixAdvice) -> dict[str, Any]:
         "findings": advice.findings,
         "kev_fixed": advice.kev_fixed,
         "kev_findings": advice.kev_findings,
-        "highest_severity": advice.highest_severity.value,
+        "malicious_findings": advice.malicious_findings,
+        "highest_severity": MALICIOUS
+        if advice.malicious_findings
+        else advice.highest_severity.value,
         "crosses_major": advice.crosses_major,
         "summary": fix_summary(advice),
     }
@@ -115,6 +127,13 @@ def _fix_advice(advice: FixAdvice) -> dict[str, Any]:
 
 def fix_summary(advice: FixAdvice) -> str:
     """One line of the "What to fix first" section."""
+    line = _upgrade_summary(advice)
+    if advice.malicious_findings:
+        line += " This release is reported as a malicious package: remove or replace it."
+    return line
+
+
+def _upgrade_summary(advice: FixAdvice) -> str:
     package = f"{advice.component.name} {advice.component.version}"
     if advice.upgrade_to is None:
         found = _plural(advice.findings, "finding", "findings")

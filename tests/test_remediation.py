@@ -203,3 +203,21 @@ def test_then_by_severity_then_by_number_of_findings_then_name() -> None:
 
 def test_no_findings_no_advice() -> None:
     assert what_to_fix_first([]) == ()
+
+
+# --- Malicious packages (decision D30) ---
+
+
+def test_packages_with_a_malicious_release_come_first() -> None:
+    fsevents = Component("fsevents", "1.2.9", Ecosystem.NPM, is_direct=False)
+    malicious = Finding(
+        fsevents,
+        Vulnerability("MAL-2023-462", (), "", Severity.UNKNOWN, None, ("1.2.11",), ()),
+    )
+    kev = finding(("1.26.5",), severity=Severity.CRITICAL, in_kev=True)
+
+    advice = what_to_fix_first([kev, malicious])
+
+    assert [a.component.name for a in advice] == ["fsevents", "urllib3"]
+    assert (advice[0].malicious_findings, advice[1].malicious_findings) == (1, 0)
+    assert advice[0].upgrade_to == "1.2.11"

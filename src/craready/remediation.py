@@ -12,8 +12,9 @@ from craready.scoring import parse_version
 
 
 def what_to_fix_first(findings: Iterable[Finding]) -> tuple[FixAdvice, ...]:
-    """One FixAdvice per package with findings: packages with KEV findings first, then by
-    their most severe finding, then by number of findings, then by name."""
+    """One FixAdvice per package with findings: packages with a malicious release first,
+    then those with KEV findings, then by their most severe finding, then by number of
+    findings, then by name."""
     by_package: dict[str, list[Finding]] = {}
     for finding in findings:
         by_package.setdefault(finding.component.purl, []).append(finding)
@@ -61,6 +62,7 @@ def _advise(group: list[Finding]) -> FixAdvice:
         findings=len(group),
         kev_fixed=sum(f.in_kev for f in fixed),
         kev_findings=sum(f.in_kev for f in group),
+        malicious_findings=sum(f.vulnerability.is_malicious for f in group),
         highest_severity=max((f.vulnerability.severity for f in group), key=lambda s: s.rank),
         crosses_major=bool(target and installed and target.major > installed.major),
     )
@@ -71,8 +73,9 @@ def _versions(texts: Iterable[str]) -> list[Version]:
     return [v for v in (parse_version(t) for t in texts) if v is not None]
 
 
-def _priority(advice: FixAdvice) -> tuple[bool, int, int, str, str]:
+def _priority(advice: FixAdvice) -> tuple[bool, bool, int, int, str, str]:
     return (
+        advice.malicious_findings == 0,
         advice.kev_findings == 0,
         -advice.highest_severity.rank,
         -advice.findings,

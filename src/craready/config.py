@@ -33,6 +33,11 @@ CVSS_CRITICAL_MIN = 9.0
 CVSS_HIGH_MIN = 7.0
 CVSS_MEDIUM_MIN = 4.0
 
+# --- Malicious packages (decision D30) ---
+# OSV.dev publishes reports of malicious package releases (from the OpenSSF Malicious
+# Packages project) under ids with this prefix, e.g. MAL-2023-462.
+MALICIOUS_ID_PREFIX = "MAL-"
+
 # --- Merging duplicate advisories (decision D15) ---
 
 # The advisory whose id names a merged vulnerability: the first prefix that matches wins,

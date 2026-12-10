@@ -144,14 +144,14 @@ Wrote out/sbom.cdx.json and out/report.json
 | Code | Meaning |
 |---|---|
 | 0 | Scan finished; no `--fail-on`, or nothing meets it |
-| 1 | `--fail-on` triggered: a finding on the CISA KEV list (always), or a finding at or above the threshold. With `--fail-on medium`, findings of unknown severity fail too |
+| 1 | `--fail-on` triggered: a malicious package or a finding on the CISA KEV list (always), or a finding at or above the threshold. With `--fail-on medium`, findings of unknown severity fail too |
 | 2 | Invalid usage or input: bad arguments, no dependency file, an unreadable or unsupported file, a broken lockfile, or output files that cannot be written. Nothing is written |
 | 3 | `--fail-on` given and the scan is incomplete (OSV.dev or the KEV list could not be reached). If findings also fail the gate, the exit code is 1 |
 
 Without `--fail-on` the exit code is 0 even for an incomplete scan; the console and the
 report then say that the results are incomplete. With `--fail-on high` or `critical`,
 findings of unknown severity do not fail the build, but the report lists them in a
-warning. The reasons are in decisions D20 and D27.
+warning. The reasons are in decisions D20, D27 and D30.
 
 ## Using it in CI
 
@@ -172,7 +172,8 @@ elsewhere), so it opens offline and can be kept as a CI artifact. Its sections:
    findings of unknown severity do not fail the chosen `--fail-on` threshold
 3. **Checks** C1 to C5, with their obligation theme and status
 4. **What to fix first**: per package, the one upgrade that fixes the most findings,
-   packages with KEV findings first; upgrades that cross a major version are flagged
+   packages with a malicious release first, then those with KEV findings; upgrades that
+   cross a major version are flagged
 5. **Vulnerabilities**: every finding with its advisory, severity, CVSS score, fix and
    up to two labelled links
 6. **Unpinned packages**, **Parse warnings** and **Scan errors**, each shown even when
@@ -207,6 +208,7 @@ link. An excerpt from the same scan:
       "findings": 12,
       "kev_fixed": 1,
       "kev_findings": 1,
+      "malicious_findings": 0,
       "highest_severity": "CRITICAL",
       "crosses_major": false,
       "summary": "systeminformation 5.3.0: upgrade to 5.33.16. Fixes all 12 findings, including 1 finding on the CISA KEV list."
@@ -223,8 +225,8 @@ Each check is PASS, FAIL, or NOT CHECKED when the data it needs could not be fet
 |---|---|---|
 | C1 Component inventory | An SBOM could be generated and passes schema validation | Identify and document components (SBOM) |
 | C2 Known exploited | No dependency matches the CISA KEV list | Reporting of actively exploited vulnerabilities |
-| C3 Critical / high | No critical or high vulnerability that has a fixed version available | No known exploitable vulnerabilities; remediate without delay |
-| C4 Remaining vulnerabilities | No other known vulnerability: medium, low, unknown severity, or critical / high without a fix yet | Remediate without delay |
+| C3 Critical / high | No critical or high vulnerability that has a fixed version available, and no malicious package | No known exploitable vulnerabilities; remediate without delay |
+| C4 Remaining vulnerabilities | No other known vulnerability: medium, low, unknown severity, or critical / high without a fix yet (malicious packages belong to C3) | Remediate without delay |
 | C5 Pinned versions | All Python dependencies pinned | Reproducible builds, traceable components |
 
 - **NOT READY**: C1, C2 or C3 fails

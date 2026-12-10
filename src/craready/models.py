@@ -6,6 +6,8 @@ from enum import StrEnum
 from typing import Any
 from urllib.parse import quote
 
+from craready.config import MALICIOUS_ID_PREFIX
+
 
 class Ecosystem(StrEnum):
     """Package ecosystems, spelled the way OSV.dev spells them."""
@@ -112,6 +114,13 @@ class Vulnerability:
     cvss_vector: str | None = None
     cvss_source: str | None = None
 
+    @property
+    def is_malicious(self) -> bool:
+        """True for a report of a malicious package release, such as MAL-2023-462: its id or
+        an alias has the MAL- prefix (decision D30)."""
+        identifiers = (self.id, *self.aliases)
+        return any(i.strip().upper().startswith(MALICIOUS_ID_PREFIX) for i in identifiers)
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -150,6 +159,7 @@ class FixAdvice:
     findings: int
     kev_fixed: int
     kev_findings: int
+    malicious_findings: int
     highest_severity: Severity
     crosses_major: bool
 

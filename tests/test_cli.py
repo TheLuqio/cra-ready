@@ -263,6 +263,15 @@ def synthetic(*severities: Severity, errors: tuple[str, ...] = (), kev: bool = F
     )  # fmt: skip
 
 
+def malicious_result() -> ScanResult:
+    """One finding like MAL-2023-462: a malicious package with no severity (D30)."""
+    component = Component("fsevents", "1.2.9", Ecosystem.NPM, is_direct=False)
+    vulnerability = Vulnerability("MAL-2023-462", (), "", Severity.UNKNOWN, None, (), ())
+    return replace(
+        synthetic(), components=(component,), findings=(Finding(component, vulnerability),)
+    )
+
+
 @pytest.mark.parametrize(
     ("result", "threshold", "code"),
     [
@@ -275,6 +284,10 @@ def synthetic(*severities: Severity, errors: tuple[str, ...] = (), kev: bool = F
         (synthetic(errors=("OSV down",)), Severity.HIGH, 3),
         (synthetic(errors=("OSV down",)), None, 0),
         (synthetic(Severity.HIGH, errors=("OSV down",)), Severity.HIGH, 1),
+        (malicious_result(), Severity.CRITICAL, 1),
+        (malicious_result(), Severity.HIGH, 1),
+        (malicious_result(), Severity.MEDIUM, 1),
+        (malicious_result(), None, 0),
     ],
 )
 def test_exit_code(result: ScanResult, threshold: Severity | None, code: int) -> None:
@@ -306,3 +319,12 @@ def test_notices_are_printed(tmp_path: Path) -> None:
     result = replace(synthetic(), notices=("Cache unusable.",))
 
     assert "Notice: Cache unusable." in cli.console_summary(result, None, tmp_path, tmp_path, 0)
+
+
+def test_malicious_packages_are_counted_in_the_console_and_never_called_unknown(
+    tmp_path: Path,
+) -> None:
+    text = cli.console_summary(malicious_result(), Severity.HIGH, tmp_path / "s", tmp_path / "r", 1)
+
+    assert "Findings: 1 malicious, 0 critical, 0 high, 0 medium, 0 low, 0 unknown;" in text
+    assert "no severity rating" not in text
