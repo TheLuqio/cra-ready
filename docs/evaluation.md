@@ -160,7 +160,12 @@ CRA Ready deliberately does not work around this. It asks OSV.dev which advisori
 each installed version (decision D17) and does not evaluate version ranges itself, so it
 reports the finding. Adding its own range logic for one data error would make it disagree
 with its data source in ways that are hard to test.
-A correction for the GitHub Advisory Database is being prepared.
+
+The data error was identified and is documented here. Reporting it upstream is future work:
+the suggested correction is to give the unpatched range an explicit last affected version,
+`<= 8.28.2` (the last 8.x release) instead of `< 9.0.0`, so that the OSV record can end the
+range with a `last_affected` event, as the same advisory already does for
+`vue-i18n-bridge`.
 
 ### KEV matches
 

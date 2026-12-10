@@ -276,3 +276,6 @@ Ideas outside the current scope (see also section 3 of the specification):
 - Let Dependabot keep the pinned GitHub Actions up to date (see decision D28).
 - Fetch advisory details in parallel or in bulk: a cold scan sends one request per
   advisory, so a project with many advisories is slow (see `docs/evaluation.md`).
+- Report the vue-i18n range error found in the evaluation (GHSA-mp7h-j8pr-w35w) to the
+  GitHub Advisory Database: its unpatched range `< 9.0.0` should end at `<= 8.28.2`, so
+  that OSV.dev stops matching fixed versions (see `docs/evaluation.md`).
