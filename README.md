@@ -7,9 +7,9 @@ Vulnerabilities list, and produces a readiness report for the EU Cyber Resilienc
 The report states what the tool checked. It is not legal advice and does not say whether a
 product is compliant.
 
-![The "What to fix first" section of an HTML report](docs/images/report-example.png)
+![The top of an HTML report: verdict, checks and "What to fix first"](docs/images/report-example.png)
 
-*The "What to fix first" section of the HTML report, from a real scan of the `node_app` fixture project.*
+*The top of the HTML report (verdict, checks and "What to fix first"), from a real scan of the `node_app` fixture project.*
 
 Full specification: [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
 Design decisions: [`docs/decisions.md`](docs/decisions.md).
