@@ -39,9 +39,11 @@ each of these choices are recorded in [`docs/decisions.md`](docs/decisions.md).
 
 ## Status
 
-Day 3 of 4 is complete: the tool works end to end, and CI passes on GitHub on Python
-3.11, 3.12 and 3.13. Day 4 is the evaluation on real projects (`docs/evaluation.md`)
-and the architecture document. Done so far:
+All four days of the plan in the specification (section 8) are done, apart from the
+written report: the tool works end to end, CI passes on GitHub on Python 3.11, 3.12 and
+3.13, it has been evaluated on nine real projects against `pip-audit` and `npm audit`
+([`docs/evaluation.md`](docs/evaluation.md)), and its structure is described in
+[`docs/architecture.md`](docs/architecture.md). What it contains:
 
 - Project setup (`pyproject.toml`, src layout)
 - Data models (`src/craready/models.py`)
@@ -73,6 +75,11 @@ and the architecture document. Done so far:
 - GitHub Actions: CI for the tool on Python 3.11-3.13 (`.github/workflows/ci.yml`),
   passing on GitHub, and an example build gate for other projects
   (`examples/github-action-gate.yml`), checked locally but not yet run in another project
+- Malicious-package records (`MAL-` IDs) block the build and the verdict (decision D30)
+- An architecture test that keeps every module importing only from lower layers
+  (`tests/test_layers.py`)
+- Evaluation scripts that fetch the nine projects, run all tools and print the tables
+  (`scripts/evaluate.py`, `scripts/comparison.py`)
 
 ## Installation
 
@@ -260,13 +267,6 @@ the real cache file changed (decision D29). Sample dependency files, fixture pro
 recorded OSV.dev and CISA KEV responses live in `tests/fixtures/`; see
 [`tests/fixtures/README.md`](tests/fixtures/README.md). The official CycloneDX 1.5 schemas
 ship with the tool in `src/craready/schemas/`, with their source, version and licence.
-
-## Planned work
-
-Agreed for Day 4 of the current plan (specification, sections 7 and 8):
-
-- Run the evaluation on real projects and record it in `docs/evaluation.md`.
-- Write `docs/architecture.md`.
 
 ## Future work
 
