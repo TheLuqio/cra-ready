@@ -58,9 +58,80 @@ a separate virtual environment; they are not dependencies of CRA Ready.
 
 ## Run details
 
-To be recorded with the run: scan date, versions of CRA Ready, pip-audit, npm, Node.js and
-Python, and the version of the CISA KEV catalogue used.
+- Scan date: 2026-12-10
+- CRA Ready: 0.1.0
+- Python: 3.13.4
+- pip-audit: 2.10.1
+- npm: 11.8.0
+- Node.js: 24.13.1
+- CISA KEV catalogue: 2026.12.09
+- Machine: Windows 11; the projects were scanned one after the other
 
 ## Results
 
-Not run yet.
+The tables are printed by `python scripts/evaluate.py summary`.
+
+### Findings and verdicts
+
+| Project | Components | Critical | High | Medium | Low | Unknown | KEV | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| `pygoat` | 32 | 18 | 93 | 67 | 12 | 0 | 0 | NOT READY |
+| `dvpwa` | 20 | 0 | 0 | 0 | 0 | 0 | 0 | READY |
+| `healthchecks` | 15 | 0 | 0 | 0 | 0 | 0 | 0 | READY |
+| `netbox-2.10` | 23 | 16 | 57 | 31 | 5 | 1 | 1 | NOT READY |
+| `netbox-main` | 45 | 0 | 0 | 1 | 0 | 0 | 0 | ACTION NEEDED |
+| `nodegoat` | 1091 | 39 | 209 | 100 | 14 | 1 | 0 | NOT READY |
+| `juice-shop` | 1104 | 11 | 88 | 59 | 7 | 0 | 0 | NOT READY |
+| `uptime-kuma-1.10` | 1060 | 10 | 122 | 96 | 16 | 0 | 1 | NOT READY |
+| `uptime-kuma-master` | 1182 | 4 | 27 | 17 | 1 | 0 | 0 | NOT READY |
+
+The severity columns count CRA Ready's findings, one per installed version of a package;
+the comparison below counts (package, vulnerability) pairs.
+
+### Scan times (median of three runs, seconds)
+
+| Project | Cold cache | Warm cache | Requests on warm runs | Runs agree |
+|---|---|---|---|---|
+| `pygoat` | 84.2 | 1.2 | 0 | yes |
+| `dvpwa` | 1.7 | 1.3 | 0 | yes |
+| `healthchecks` | 1.8 | 1.3 | 0 | yes |
+| `netbox-2.10` | 42.6 | 1.1 | 0 | yes |
+| `netbox-main` | 2.4 | 1.1 | 0 | yes |
+| `nodegoat` | 53.6 | 2.1 | 0 | yes |
+| `juice-shop` | 40.3 | 2.1 | 0 | yes |
+| `uptime-kuma-1.10` | 50.3 | 2.1 | 0 | yes |
+| `uptime-kuma-master` | 21.1 | 2.0 | 0 | yes |
+
+### Comparison per (package, vulnerability)
+
+| Project | Compared with | Both | Only CRA Ready | Only the other tool | Skipped |
+|---|---|---|---|---|---|
+| `pygoat` | pip-audit (pypi) | 187 | 3 | 0 | 0 |
+| `pygoat` | pip-audit (osv) | 190 | 0 | 0 | 0 |
+| `dvpwa` | pip-audit (pypi) | 0 | 0 | 0 | 0 |
+| `dvpwa` | pip-audit (osv) | 0 | 0 | 0 | 0 |
+| `healthchecks` | pip-audit (pypi) | 0 | 0 | 0 | 0 |
+| `healthchecks` | pip-audit (osv) | 0 | 0 | 0 | 0 |
+| `netbox-2.10` | pip-audit (pypi) | 110 | 0 | 0 | 0 |
+| `netbox-2.10` | pip-audit (osv) | 110 | 0 | 0 | 0 |
+| `netbox-main` | pip-audit (pypi) | 1 | 0 | 0 | 0 |
+| `netbox-main` | pip-audit (osv) | 1 | 0 | 0 | 0 |
+| `nodegoat` | npm audit | 219 | 0 | 0 | 0 |
+| `juice-shop` | npm audit | 135 | 1 | 0 | 0 |
+| `uptime-kuma-1.10` | npm audit | 221 | 0 | 0 | 0 |
+| `uptime-kuma-master` | npm audit | 44 | 1 | 0 | 0 |
+
+"Skipped" counts the packages the other tool could not audit; there were none.
+
+### Differences
+
+Five (package, vulnerability) pairs were found by one tool only; all five were found by CRA
+Ready and not by the other tool. Each is explained here.
+
+| Project | Compared with | Package | Vulnerability | Explanation |
+|---|---|---|---|---|
+| `pygoat` | pip-audit (pypi) | oauthlib | GHSA-7984-qgvg-3j9c (CVE-2026-118669) | to be explained |
+| `pygoat` | pip-audit (pypi) | oauthlib | GHSA-hj66-6f7g-4r5v (CVE-2026-49264, PYSEC-2026-4113) | to be explained |
+| `pygoat` | pip-audit (pypi) | pillow | GHSA-rfgq-q3w2-pmv2 (CVE-2026-112898) | to be explained |
+| `juice-shop` | npm audit | messageformat | GHSA-xfqm-j7pc-xrfc (CVE-2025-57349) | to be explained |
+| `uptime-kuma-master` | npm audit | vue-i18n | GHSA-mp7h-j8pr-w35w (CVE-2026-144409) | to be explained |
