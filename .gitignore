@@ -23,3 +23,6 @@ report.json
 
 # Output folder for local test runs of the tool
 /out/
+
+# Evaluation runs: downloaded third-party files and raw tool output
+/evaluation-runs/
