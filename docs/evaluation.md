@@ -88,6 +88,13 @@ The tables are printed by `python scripts/evaluate.py summary`.
 The severity columns count CRA Ready's findings, one per installed version of a package;
 the comparison below counts (package, vulnerability) pairs.
 
+**These results predate decision D30.** All nine projects come from the same run, made
+before D30 changed how malicious-package records (`MAL-` IDs) are shown; they were not
+scanned again. D30 changes one row: for `nodegoat`, the Unknown column would be 0 and its
+one malicious finding (fsevents 1.2.9, MAL-2023-462) would be counted as malicious instead.
+Its verdict stays NOT READY. No other project has a `MAL-` finding, so their rows, the scan
+times and the comparison are unchanged.
+
 ### Scan times (median of three runs, seconds)
 
 | Project | Cold cache | Warm cache | Requests on warm runs | Runs agree |
@@ -194,9 +201,8 @@ Two findings matched the CISA KEV catalogue (version 2026.12.09):
 
   This finding led to decision D30, made after the run: a `MAL-` record is now shown as
   MALICIOUS instead of UNKNOWN, fails check C3 and `--fail-on` at every threshold, and ranks
-  first. The tables above come from the version before D30; for `nodegoat` the Unknown
-  column would be 0 and the finding would be counted as malicious. Its verdict stays NOT
-  READY, which it already was because of its critical and high findings.
+  first. As noted under the results table, the tables predate D30. `nodegoat` is NOT READY
+  either way, because of its critical and high findings.
 
 ## Threats to validity
 
