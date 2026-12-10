@@ -10,10 +10,36 @@ product is compliant.
 Full specification: [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
 Design decisions: [`docs/decisions.md`](docs/decisions.md).
 
+## How it works
+
+A scan runs in one pipeline, from the dependency files to the report:
+
+1. **Parse.** `requirements.txt` and `package-lock.json` are read into a list of
+   components (name, version, ecosystem). Lines the tool cannot use are kept as parse
+   warnings instead of being dropped silently.
+2. **SBOM.** The components become a CycloneDX 1.5 SBOM, which is validated against the
+   official schema that ships with the tool.
+3. **OSV.dev.** Every pinned component is looked up on OSV.dev. Duplicate advisories for
+   the same problem (for example a GitHub and a PyPI advisory) are merged, and each gets a
+   severity from its highest CVSS score, or from its label when there is no score.
+4. **KEV.** The CISA Known Exploited Vulnerabilities catalogue is downloaded, and every
+   finding whose CVE is on it is marked as known to be exploited.
+5. **Scoring.** Findings are ranked (KEV first, then by severity), and for each one the
+   tool works out whether a fixed version newer than the installed one exists.
+6. **Checks.** Checks C1 to C5 turn the results into PASS, FAIL or NOT CHECKED, and
+   the checks decide the verdict: READY, ACTION NEEDED or NOT READY.
+7. **Report.** The result is written as an HTML or JSON report next to the SBOM, and the
+   exit code tells a CI pipeline whether to fail the build.
+
+Network responses are cached for 24 hours. A failed request is retried once; if it fails
+again, the scan carries on, is marked incomplete, and cannot be READY. The reasons behind
+each of these choices are recorded in [`docs/decisions.md`](docs/decisions.md).
+
 ## Status
 
-Day 3 of 4 is complete: the tool works end to end. Day 4 is the evaluation on real
-projects (`docs/evaluation.md`) and the architecture document. Done so far:
+Day 3 of 4 is complete: the tool works end to end, and CI passes on GitHub on Python
+3.11, 3.12 and 3.13. Day 4 is the evaluation on real projects (`docs/evaluation.md`)
+and the architecture document. Done so far:
 
 - Project setup (`pyproject.toml`, src layout)
 - Data models (`src/craready/models.py`)
@@ -42,9 +68,9 @@ projects (`docs/evaluation.md`) and the architecture document. Done so far:
 - Command line: `craready scan PATH [--format html|json] [--fail-on critical|high|medium]
   [--output-dir DIR]`, with exit codes 0-3 (see `craready scan --help`) and a fallback
   to an in-memory cache when the cache file cannot be used (`src/craready/cli.py`)
-- GitHub Actions: CI for the tool on Python 3.11-3.13 (`.github/workflows/ci.yml`), and
-  an example build gate for other projects (`examples/github-action-gate.yml`). Neither
-  has run on GitHub yet; they are checked locally (valid YAML, pinned actions)
+- GitHub Actions: CI for the tool on Python 3.11-3.13 (`.github/workflows/ci.yml`),
+  passing on GitHub, and an example build gate for other projects
+  (`examples/github-action-gate.yml`), checked locally but not yet run in another project
 
 ## Installation
 
@@ -132,8 +158,8 @@ warning. The reasons are in decisions D20 and D27.
 [`examples/github-action-gate.yml`](examples/github-action-gate.yml) is a GitHub Actions
 workflow for another project: it installs CRA Ready, runs
 `craready scan . --fail-on high`, and uploads the report and the SBOM as an artifact even
-when the gate fails. Replace `OWNER` and `COMMIT_SHA` in its install step. The workflow
-has not been run on GitHub yet.
+when the gate fails. Replace `COMMIT_SHA` in its install step with a commit of this
+repository that you have reviewed. The example has not yet been run in another project.
 
 ## The report
 
