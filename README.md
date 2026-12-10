@@ -274,3 +274,5 @@ Ideas outside the current scope (see also section 3 of the specification):
   version, when the best overall one crosses a major version (for urllib3 1.26.4 the
   best is 2.8.0, which fixes all 11 findings; staying on 1.26 fixes 4 of them).
 - Let Dependabot keep the pinned GitHub Actions up to date (see decision D28).
+- Fetch advisory details in parallel or in bulk: a cold scan sends one request per
+  advisory, so a project with many advisories is slow (see `docs/evaluation.md`).

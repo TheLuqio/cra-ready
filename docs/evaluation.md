@@ -126,12 +126,64 @@ the comparison below counts (package, vulnerability) pairs.
 ### Differences
 
 Five (package, vulnerability) pairs were found by one tool only; all five were found by CRA
-Ready and not by the other tool. Each is explained here.
+Ready and not by the other tool. Each was checked against its entry in the GitHub Advisory
+Database (looked up on 2026-12-10): the affected range, the dates and the review status.
+All five advisories are reviewed and none is withdrawn.
 
 | Project | Compared with | Package | Vulnerability | Explanation |
 |---|---|---|---|---|
-| `pygoat` | pip-audit (pypi) | oauthlib | GHSA-7984-qgvg-3j9c (CVE-2026-118669) | to be explained |
-| `pygoat` | pip-audit (pypi) | oauthlib | GHSA-hj66-6f7g-4r5v (CVE-2026-49264, PYSEC-2026-4113) | to be explained |
-| `pygoat` | pip-audit (pypi) | pillow | GHSA-rfgq-q3w2-pmv2 (CVE-2026-112898) | to be explained |
-| `juice-shop` | npm audit | messageformat | GHSA-xfqm-j7pc-xrfc (CVE-2025-57349) | to be explained |
-| `uptime-kuma-master` | npm audit | vue-i18n | GHSA-mp7h-j8pr-w35w (CVE-2026-144409) | to be explained |
+| `pygoat` | pip-audit (pypi) | oauthlib | GHSA-7984-qgvg-3j9c (CVE-2026-118669) | **True finding.** The advisory is reviewed (published 2026-10-30) and its range, `< 4.0.0`, includes the installed version 3.2.2. pip-audit finds it with the OSV service but not with the PyPI service, so it is a difference in data source: PyPI's vulnerability data did not list it at the time of the scan. |
+| `pygoat` | pip-audit (pypi) | oauthlib | GHSA-hj66-6f7g-4r5v (CVE-2026-49264, PYSEC-2026-4113) | **True finding.** The advisory is reviewed (published 2026-09-29, updated 10-13) and its range, `>= 0.6.1, <= 3.3.1`, includes the installed version 3.2.2. pip-audit finds it with the OSV service but not with the PyPI service, so it is a difference in data source: PyPI's vulnerability data did not list it at the time of the scan. |
+| `pygoat` | pip-audit (pypi) | pillow | GHSA-rfgq-q3w2-pmv2 (CVE-2026-112898) | **True finding.** The advisory is reviewed (published 2026-10-21) and its range, `>= 9.1.0, < 13.0.0`, includes the installed version 12.1.0. pip-audit finds it with the OSV service but not with the PyPI service, so it is a difference in data source: PyPI's vulnerability data did not list it at the time of the scan. |
+| `juice-shop` | npm audit | messageformat | GHSA-xfqm-j7pc-xrfc (CVE-2025-57349) | Under investigation. The advisory (published 2025-09-24) gives the range `< 2.3.0`, which excludes the installed 2.3.0, but names 3.0.0-beta.0 as the first patched version, which implies 2.3.0 is affected. npm audit follows the range; OSV.dev follows the patched version. |
+| `uptime-kuma-master` | npm audit | vue-i18n | GHSA-mp7h-j8pr-w35w (CVE-2026-144409) | Under investigation; probably a false positive. The advisory (published 2026-12-04) is patched in 11.4.14, and the installed 11.4.24 is newer. Its only unpatched range is `>= 7.0.0, < 9.0.0`, which does not include 11.4.24 either. |
+
+### KEV matches
+
+Two findings matched the CISA KEV catalogue (version 2026.12.09):
+
+- `netbox-2.10`: pillow 8.0.1, advisory GHSA-j7hp-h8jx-5ppr, matched through its alias
+  CVE-2023-4863 (also listed as CVE-2023-5129). The advisory's summary is "libwebp: OOB
+  write in BuildHuffmanTable"; older Pillow wheels bundle libwebp. Fixed in Pillow 10.0.1.
+- `uptime-kuma-1.10`: vite 2.6.13, advisory GHSA-4r4m-qw57-chr8, CVE-2025-31125. The
+  advisory's summary is "Vite has a `server.fs.deny` bypassed for `inline` and `raw` with
+  `?import` query". Fixed in 4.5.11, 5.4.16, 6.0.13, 6.1.3 and 6.2.4. npm audit reports the
+  same advisory.
+
+### Findings without a severity
+
+- `netbox-2.10`: pillow 8.0.1, PYSEC-2023-175. The record says that Pillow before 10.0.1
+  bundles a vulnerable libwebp (CVE-2023-5129, previously CVE-2023-4863). It has no CVSS
+  vector and no severity label, so CRA Ready rates it UNKNOWN. It also lists no aliases: the
+  CVEs are named only in its text and links. So CRA Ready cannot tell that it is the same
+  problem as the KEV finding above (GHSA-j7hp-h8jx-5ppr), and reports both. pip-audit reports
+  both too.
+- `nodegoat`: fsevents 1.2.9, MAL-2023-462 (alias GHSA-xv2f-5jw4-v95m): "Malicious code in
+  fsevents". Records of malicious packages (`MAL-` IDs) describe a compromised release, not a
+  weakness, and carry no CVSS score or severity, so the finding is UNKNOWN. npm audit reports
+  the same advisory.
+
+## Threats to validity
+
+- **Shared data sources.** pip-audit with `--vulnerability-service osv` uses the same data
+  source as CRA Ready, and OSV.dev imports the GitHub Advisory Database, which npm audit uses.
+  Agreement therefore shows that CRA Ready's logic (parsing, querying, matching, merging
+  aliases) is right; it says much less about whether the data itself is complete. Only the
+  PyPI service of pip-audit is a partly independent source.
+- **Sample.** Nine projects, chosen by hand, in two ecosystems, and scanned on one day. The
+  results describe these projects on 2026-12-10; advisories are added and changed daily, so
+  a later run will give different numbers.
+- **Timing.** Cold-cache times depend on the network and on OSV.dev's response times at the
+  moment of the run; they were measured on one machine and one connection. The medians of
+  three runs reduce, but do not remove, this noise. Warm-cache times use no network and are
+  more stable.
+- **Matching.** Findings are matched by CVE and GHSA IDs. Two records for the same problem
+  that share no such ID (like PYSEC-2023-175 above) count as two vulnerabilities, in both
+  tools.
+
+## Limits found
+
+- **Cold scans grow with the number of advisories.** CRA Ready sends one request per advisory
+  to fetch its details, one after the other. `pygoat` has 32 components but 190 advisories,
+  and its cold scan takes 84 seconds; `netbox-main` has 45 components and one advisory and
+  takes 2.4 seconds. Fetching the details in parallel, or in bulk, is future work.
