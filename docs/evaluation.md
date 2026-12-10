@@ -28,8 +28,12 @@ it has no `package-lock.json`.
 
 ## Method
 
-The script `scripts/evaluate.py` runs every step, so the numbers
-below can be reproduced.
+The script [`scripts/evaluate.py`](../scripts/evaluate.py) runs every step, so the numbers
+below can be reproduced: `fetch` downloads the dependency files, `run` scans the projects
+with all tools and saves the results in `evaluation-runs/` (ignored by git), and `summary`
+prints the tables below. The comparison itself is in
+[`scripts/comparison.py`](../scripts/comparison.py). The comparison tools are installed in
+a separate virtual environment; they are not dependencies of CRA Ready.
 
 - **CRA Ready** scans each project with `--format json`. The home folder of every run
   points at a new temporary folder, so each run has its own cache and the user's cache is

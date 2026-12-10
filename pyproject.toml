@@ -41,6 +41,7 @@ craready = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]  # the evaluation scripts, tested in tests/test_evaluation.py
 
 [tool.ruff]
 line-length = 100
