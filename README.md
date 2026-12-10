@@ -9,6 +9,8 @@ product is compliant.
 
 Full specification: [`docs/PROJECT_SPEC.md`](docs/PROJECT_SPEC.md).
 Design decisions: [`docs/decisions.md`](docs/decisions.md).
+Architecture: [`docs/architecture.md`](docs/architecture.md).
+Evaluation on real projects: [`docs/evaluation.md`](docs/evaluation.md).
 
 ## How it works
 
