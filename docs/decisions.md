@@ -414,7 +414,10 @@ One short entry per decision: what was decided, why, and what else was considere
     the component inventory; and provenance (scan date and time in UTC, tool version,
     input files, OSV.dev as the vulnerability source, KEV catalogue version, how many
     lookup results came from the cache and how many were fetched, and the build gate).
-  - **No article numbers:** the report uses only the obligation themes from the spec.
+  - **References:** the report uses the obligation themes from the spec, each with its
+    place in Regulation (EU) 2024/2847 (an article, or an Annex I part and point), as
+    verified against the official text. *(Changed: at first it named no article numbers,
+    until the references had been verified.)*
   - **HTML safety:** advisory text comes from outside the tool, so autoescaping is on
     for the whole template. Only plain `http`/`https` URLs become links, because
     escaping does not stop a `javascript:` link. The page has inline CSS only, no

@@ -59,16 +59,19 @@ A command-line tool that scans a project's dependency files and produces:
 
 ## 4. CRA readiness checks
 
-Each check maps to an obligation theme in the CRA. Before the report goes in, verify every
-legal reference against the official text of Regulation (EU) 2024/2847, Annex I.
+Each check maps to an obligation theme in the CRA. The references below were verified
+against the official text of Regulation (EU) 2024/2847.
 
 | Check | What the tool tests | Obligation theme |
 |---|---|---|
-| C1 Component inventory | An SBOM could be generated and passes schema validation | Identify and document components (SBOM) |
-| C2 Known exploited | No dependency matches the CISA KEV list | Reporting of actively exploited vulnerabilities |
-| C3 Critical / high | No critical or high vulnerability that has a fixed version available | No known exploitable vulnerabilities; remediate without delay |
-| C4 Medium / low | Count of medium and low vulnerabilities | Remediate without delay |
-| C5 Pinned versions | All Python dependencies pinned | Reproducible builds, traceable components |
+| C1 Component inventory | An SBOM could be generated and passes schema validation | Identify and document components in an SBOM (Annex I, Part II, point (1)) |
+| C2 Known exploited | No dependency matches the CISA KEV list | Reporting of actively exploited vulnerabilities (Article 14) |
+| C3 Critical / high | No critical or high vulnerability that has a fixed version available | No known exploitable vulnerabilities; remediate without delay (Annex I, Part I, point (2)(a), and Annex I, Part II, point (2)) |
+| C4 Medium / low | Count of medium and low vulnerabilities | Remediate without delay (Annex I, Part II, point (2)) |
+| C5 Pinned versions | All Python dependencies pinned | Supports component documentation (Annex I, Part II, point (1)) |
+
+Pinning versions (C5) is good practice that supports component documentation; it is not a
+CRA obligation itself.
 
 Verdict rules:
 

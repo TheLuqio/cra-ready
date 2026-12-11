@@ -210,7 +210,7 @@ link. An excerpt from the same scan:
     {
       "id": "C2",
       "title": "Known exploited",
-      "obligation_theme": "Reporting of actively exploited vulnerabilities",
+      "obligation_theme": "Reporting of actively exploited vulnerabilities (Article 14)",
       "status": "FAIL",
       "details": "1 vulnerability on the CISA KEV list: GHSA-2m8v-572m-ff2v in systeminformation 5.3.0."
     }
@@ -237,18 +237,19 @@ Each check is PASS, FAIL, or NOT CHECKED when the data it needs could not be fet
 
 | Check | What the tool tests | Obligation theme |
 |---|---|---|
-| C1 Component inventory | An SBOM could be generated and passes schema validation | Identify and document components (SBOM) |
-| C2 Known exploited | No dependency matches the CISA KEV list | Reporting of actively exploited vulnerabilities |
-| C3 Critical / high | No critical or high vulnerability that has a fixed version available, and no malicious package | No known exploitable vulnerabilities; remediate without delay |
-| C4 Remaining vulnerabilities | No other known vulnerability: medium, low, unknown severity, or critical / high without a fix yet (malicious packages belong to C3) | Remediate without delay |
-| C5 Pinned versions | All Python dependencies pinned | Reproducible builds, traceable components |
+| C1 Component inventory | An SBOM could be generated and passes schema validation | Identify and document components in an SBOM (Annex I, Part II, point (1)) |
+| C2 Known exploited | No dependency matches the CISA KEV list | Reporting of actively exploited vulnerabilities (Article 14) |
+| C3 Critical / high | No critical or high vulnerability that has a fixed version available, and no malicious package | No known exploitable vulnerabilities; remediate without delay (Annex I, Part I, point (2)(a), and Annex I, Part II, point (2)) |
+| C4 Remaining vulnerabilities | No other known vulnerability: medium, low, unknown severity, or critical / high without a fix yet (malicious packages belong to C3) | Remediate without delay (Annex I, Part II, point (2)) |
+| C5 Pinned versions | All Python dependencies pinned | Supports component documentation (Annex I, Part II, point (1)) |
 
 - **NOT READY**: C1, C2 or C3 fails
 - **ACTION NEEDED**: otherwise, if any check fails or is NOT CHECKED
 - **READY**: every check passes
 
-The obligation themes show which area of the Act a check relates to; they are not a
-legal assessment, and the report cites no article numbers.
+The obligation themes show which area of Regulation (EU) 2024/2847 a check relates to;
+they are not a legal assessment. Pinning versions (C5) is good practice that supports
+component documentation; it is not a CRA obligation itself.
 
 ### Limits
 

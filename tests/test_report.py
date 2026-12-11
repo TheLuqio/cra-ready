@@ -146,7 +146,8 @@ def test_json_check_entries_use_the_spec_wording() -> None:
     assert c1 == {
         "id": "C1",
         "title": "Component inventory",
-        "obligation_theme": "Identify and document components (SBOM)",
+        "obligation_theme": "Identify and document components in an SBOM "
+        "(Annex I, Part II, point (1))",
         "status": "PASS",
         "details": "An SBOM of 1 component was generated and passes CycloneDX 1.5 "
         "schema validation.",
@@ -301,13 +302,21 @@ def test_html_shows_verdict_disclaimer_and_checks(node_app: ScanResult) -> None:
     assert '<p class="verdict not-ready">Verdict: NOT READY</p>' in html
     assert DISCLAIMER in html
     for title, theme in [
-        ("C1 Component inventory", "Identify and document components (SBOM)"),
-        ("C2 Known exploited", "Reporting of actively exploited vulnerabilities"),
-        ("C3 Critical / high", "No known exploitable vulnerabilities; remediate without delay"),
-        ("C4 Remaining vulnerabilities", "Remediate without delay"),
-        ("C5 Pinned versions", "Reproducible builds, traceable components"),
+        (
+            "C1 Component inventory",
+            "Identify and document components in an SBOM (Annex I, Part II, point (1))",
+        ),
+        ("C2 Known exploited", "Reporting of actively exploited vulnerabilities (Article 14)"),
+        (
+            "C3 Critical / high",
+            "No known exploitable vulnerabilities; remediate without delay "
+            "(Annex I, Part I, point (2)(a), and Annex I, Part II, point (2))",
+        ),
+        ("C4 Remaining vulnerabilities", "Remediate without delay (Annex I, Part II, point (2))"),
+        ("C5 Pinned versions", "Supports component documentation (Annex I, Part II, point (1))"),
     ]:
         assert f"<td>{title}</td>\n    <td>{theme}</td>" in html
+    assert "it is not a CRA obligation itself." in DISCLAIMER
     assert "On the CISA KEV list" in html
 
 

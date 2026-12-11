@@ -31,7 +31,9 @@ DISCLAIMER = (
     "files, compared with OSV.dev and the CISA Known Exploited Vulnerabilities catalogue at "
     "the time of the scan. It does not state whether the product complies with the EU Cyber "
     "Resilience Act, and it is not legal advice. The obligation themes show which area of "
-    "the Act each check relates to; they are not a legal assessment."
+    "the Act each check relates to; they are not a legal assessment. Pinning versions "
+    "(check C5) is good practice that supports component documentation; it is not a CRA "
+    "obligation itself."
 )
 
 # --fail-on thresholds at which UNKNOWN findings do not fail the build (decision D20).

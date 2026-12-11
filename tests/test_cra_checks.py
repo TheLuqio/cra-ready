@@ -66,11 +66,18 @@ def test_titles_and_themes_follow_the_specification() -> None:
     results = checks()
 
     assert [(r.title, r.obligation_theme) for r in results.values()] == [
-        ("Component inventory", "Identify and document components (SBOM)"),
-        ("Known exploited", "Reporting of actively exploited vulnerabilities"),
-        ("Critical / high", "No known exploitable vulnerabilities; remediate without delay"),
-        ("Remaining vulnerabilities", "Remediate without delay"),
-        ("Pinned versions", "Reproducible builds, traceable components"),
+        (
+            "Component inventory",
+            "Identify and document components in an SBOM (Annex I, Part II, point (1))",
+        ),
+        ("Known exploited", "Reporting of actively exploited vulnerabilities (Article 14)"),
+        (
+            "Critical / high",
+            "No known exploitable vulnerabilities; remediate without delay "
+            "(Annex I, Part I, point (2)(a), and Annex I, Part II, point (2))",
+        ),
+        ("Remaining vulnerabilities", "Remediate without delay (Annex I, Part II, point (2))"),
+        ("Pinned versions", "Supports component documentation (Annex I, Part II, point (1))"),
     ]
 
 

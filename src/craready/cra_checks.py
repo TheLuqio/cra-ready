@@ -185,17 +185,24 @@ def _c5_pinned(components: Sequence[Component]) -> CheckResult:
 
 # --- Helpers ---
 
-# (title, obligation theme), worded as in the specification's table in section 4.
-# C4's title differs because its scope is wider (decision D21).
+# (title, obligation theme with its place in Regulation (EU) 2024/2847), worded as in the
+# specification's table in section 4. C4's title differs because its scope is wider (D21).
 _CHECKS = {
-    "C1": ("Component inventory", "Identify and document components (SBOM)"),
-    "C2": ("Known exploited", "Reporting of actively exploited vulnerabilities"),
+    "C1": (
+        "Component inventory",
+        "Identify and document components in an SBOM (Annex I, Part II, point (1))",
+    ),
+    "C2": (
+        "Known exploited",
+        "Reporting of actively exploited vulnerabilities (Article 14)",
+    ),
     "C3": (
         "Critical / high",
-        "No known exploitable vulnerabilities; remediate without delay",
+        "No known exploitable vulnerabilities; remediate without delay "
+        "(Annex I, Part I, point (2)(a), and Annex I, Part II, point (2))",
     ),
-    "C4": ("Remaining vulnerabilities", "Remediate without delay"),
-    "C5": ("Pinned versions", "Reproducible builds, traceable components"),
+    "C4": ("Remaining vulnerabilities", "Remediate without delay (Annex I, Part II, point (2))"),
+    "C5": ("Pinned versions", "Supports component documentation (Annex I, Part II, point (1))"),
 }
 
 
