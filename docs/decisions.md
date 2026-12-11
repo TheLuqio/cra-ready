@@ -515,8 +515,8 @@ One short entry per decision: what was decided, why, and what else was considere
   - the workflow token may only read the repository (`permissions: contents: read`),
     and checkout does not keep credentials (`persist-credentials: false`).
 
-  `tests/test_workflows.py` checks the pins and the permissions, so they cannot be
-  loosened by accident. The example installs the tool from its Git repository
+  The pins and the permissions are checked by review, not by a test. The example
+  installs the tool from its Git repository
   (`github.com/TheLuqio/cra-ready`) at a `COMMIT_SHA` placeholder, because the tool is
   not published on PyPI.
 - **Reason:** a tag can be moved to different code, a commit SHA cannot; for a tool
@@ -536,9 +536,10 @@ One short entry per decision: what was decided, why, and what else was considere
 - **Decision:** an automatic fixture in `tests/conftest.py` applies to every test: it
   points the default cache path at a temporary file and replaces `make_client()` with a
   client that refuses every request by raising `RealNetworkBlocked`. Tests that need
-  answers pass in the fakes from `tests/fakes.py`, as before. A session-wide check
-  records the size and modification time of the real cache file
-  (`~/.cache/craready/cache.sqlite3`) before the run and fails the run if they changed.
+  answers pass in the fakes from `tests/fakes.py`, as before. *(Changed: a session-wide
+  check that compared the real cache file's size and modification time before and after
+  the run was removed to keep the test setup small; the temporary cache and the blocked
+  client already keep every test away from it.)*
 - **Reason:** before this, only the CLI tests that used the fake servers redirected the
   cache, by convention. A new CLI test that forgot them would have written to the
   user's cache and sent real requests. `RealNetworkBlocked` is deliberately not an

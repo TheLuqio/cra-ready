@@ -268,8 +268,8 @@ ruff check . && ruff format --check .  # lint and formatting
 ```
 
 The tests never use the network or the real cache: a fixture in `tests/conftest.py`
-blocks the real HTTP client and redirects the cache for every test, and the run fails if
-the real cache file changed (decision D29). Sample dependency files, fixture projects and
+blocks the real HTTP client and redirects the cache to a temporary file for every test
+(decision D29). Sample dependency files, fixture projects and
 recorded OSV.dev and CISA KEV responses live in `tests/fixtures/`; see
 [`tests/fixtures/README.md`](tests/fixtures/README.md). The official CycloneDX 1.5 schemas
 ship with the tool in `src/craready/schemas/`, with their source, version and licence.

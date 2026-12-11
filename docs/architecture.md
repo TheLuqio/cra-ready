@@ -163,8 +163,7 @@ package is 100%.
   origin of every file and the date of the recordings.
 - **Fakes, not the network.** `tests/fakes.py` provides fake OSV.dev and CISA servers
   behind `httpx.MockTransport`. An automatic fixture blocks the real HTTP client and
-  redirects the cache for every test, and the run fails if the real cache file changed
-  (D29).
+  redirects the cache to a temporary file for every test (D29).
 - **Levels.** Pure modules are tested with plain values; `scanner.py` and the CLI are tested
   end to end on the fixture projects, including failed lookups, retries and every exit
   code.
