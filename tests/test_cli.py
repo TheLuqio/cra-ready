@@ -24,6 +24,7 @@ from craready.models import (
 from craready.sbom import validate_sbom
 
 PROJECTS = Path(__file__).parent / "fixtures" / "projects"
+OSV_DOWN = {"/v1/querybatch": [httpx.Response(503), httpx.Response(503)]}
 
 
 @pytest.fixture
@@ -47,104 +48,90 @@ def scan(project: str, out: Path, *options: str) -> Result:
 # --- Normal scans ---
 
 
-def test_clean_project_writes_sbom_and_html_report(internet: FakeInternet, tmp_path: Path) -> None:
-    out = tmp_path / "out"
+def test_html_scan_writes_valid_files(internet: FakeInternet, tmp_path: Path) -> None:
+    out = tmp_path / "a" / "b"  # created if needed
 
-    result = scan("clean", out)
+    result = scan("python_app", out)
 
     assert result.exit_code == 0
-    assert "Verdict: READY (clean)" in result.output
-    sbom = json.loads((out / "sbom.cdx.json").read_text(encoding="utf-8"))
-    assert validate_sbom(sbom) == ()
-    html = (out / "report.html").read_text(encoding="utf-8")
-    assert "Verdict: READY" in html
-    assert not (out / "report.json").exists()
-
-
-def test_json_format(internet: FakeInternet, tmp_path: Path) -> None:
-    result = scan("node_app", tmp_path, "--format", "json")
-
-    assert result.exit_code == 0  # no --fail-on: findings alone do not change the exit code
-    report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
-    assert report["report_format"] == 1
-    assert report["verdict"] == "NOT READY"
-
-
-def test_output_files_use_lf_line_endings(internet: FakeInternet, tmp_path: Path) -> None:
-    scan("clean", tmp_path)
-
-    for name in ("sbom.cdx.json", "report.html"):
-        assert b"\r\n" not in (tmp_path / name).read_bytes()
-
-
-def test_console_summary(internet: FakeInternet, tmp_path: Path) -> None:
-    result = scan("python_app", tmp_path)
-
     assert result.output.splitlines() == [
         "Verdict: NOT READY (python_app)",
         "Findings: 0 critical, 9 high, 7 medium, 0 low, 0 unknown; 0 on the CISA KEV list",
         "Checks: C1 PASS, C2 PASS, C3 FAIL, C4 FAIL, C5 FAIL",
-        f"Wrote {tmp_path / 'sbom.cdx.json'} and {tmp_path / 'report.html'}",
+        f"Wrote {out / 'sbom.cdx.json'} and {out / 'report.html'}",
         "Warning: 1 parse warning; some input was skipped (see Parse warnings in the report).",
     ]
+    assert validate_sbom(json.loads((out / "sbom.cdx.json").read_text(encoding="utf-8"))) == ()
+    assert "Verdict: NOT READY" in (out / "report.html").read_text(encoding="utf-8")
+    assert not (out / "report.json").exists()
+    for name in ("sbom.cdx.json", "report.html"):
+        assert b"\r\n" not in (out / name).read_bytes()  # LF line endings
 
 
-def test_second_scan_uses_the_cache(internet: FakeInternet, tmp_path: Path) -> None:
+def test_json_scan_and_the_cache(internet: FakeInternet, tmp_path: Path) -> None:
     scan("clean", tmp_path, "--format", "json")
     requests = internet.request_count()
 
-    scan("clean", tmp_path, "--format", "json")
+    result = scan("clean", tmp_path, "--format", "json")
 
-    assert internet.request_count() == requests
+    assert result.exit_code == 0
+    assert internet.request_count() == requests  # the second scan sent nothing
     report = json.loads((tmp_path / "report.json").read_text(encoding="utf-8"))
+    assert (report["report_format"], report["verdict"]) == (1, "READY")
     assert report["provenance"]["cached_results"] == 2
-
-
-def test_output_folder_is_created(internet: FakeInternet, tmp_path: Path) -> None:
-    out = tmp_path / "a" / "b"
-
-    assert scan("clean", out).exit_code == 0
-    assert (out / "sbom.cdx.json").is_file()
 
 
 # --- --fail-on and exit codes 0, 1 and 3 ---
 
 
-def test_fail_on_high_with_kev_and_high_findings_exits_1(
-    internet: FakeInternet, tmp_path: Path
+@pytest.mark.parametrize(
+    ("project", "options", "failures", "code", "lines"),
+    [
+        ("node_app", [], {}, 0, ["Verdict: NOT READY (node_app)"]),  # findings alone: 0
+        (
+            "node_app",
+            ["--fail-on", "high"],
+            {},
+            1,
+            ["--fail-on high: 13 findings fail the build (exit code 1)."],
+        ),
+        ("clean", ["--fail-on", "medium"], {}, 0, ["--fail-on medium: passed."]),
+        (
+            "clean",
+            ["--fail-on", "high"],
+            OSV_DOWN,
+            3,
+            [
+                "Warning: the scan is incomplete (1 failed lookup)",
+                "the scan is incomplete, so it cannot pass (exit code 3)",
+            ],
+        ),
+        (
+            "clean",
+            [],
+            OSV_DOWN,
+            0,
+            ["Verdict: ACTION NEEDED (clean)", "Warning: the scan is incomplete"],
+        ),
+    ],
+)
+def test_exit_codes(
+    internet: FakeInternet,
+    tmp_path: Path,
+    project: str,
+    options: list[str],
+    failures: dict,
+    code: int,
+    lines: list[str],
 ) -> None:
-    result = scan("node_app", tmp_path, "--fail-on", "high")
+    internet.osv.failures.update({path: list(answers) for path, answers in failures.items()})
 
-    assert result.exit_code == 1
-    assert "--fail-on high: 13 findings fail the build (exit code 1)." in result.output
+    result = scan(project, tmp_path, *options)
+
+    assert result.exit_code == code
+    for line in lines:
+        assert line in result.output
     assert (tmp_path / "report.html").is_file()  # the report is written in every case
-
-
-def test_fail_on_passes_on_a_clean_project(internet: FakeInternet, tmp_path: Path) -> None:
-    result = scan("clean", tmp_path, "--fail-on", "medium")
-
-    assert result.exit_code == 0
-    assert "--fail-on medium: passed." in result.output
-
-
-def test_fail_on_with_an_incomplete_scan_exits_3(internet: FakeInternet, tmp_path: Path) -> None:
-    internet.osv.failures["/v1/querybatch"] = [httpx.Response(503), httpx.Response(503)]
-
-    result = scan("clean", tmp_path, "--fail-on", "high")
-
-    assert result.exit_code == 3
-    assert "Warning: the scan is incomplete (1 failed lookup)" in result.output
-    assert "the scan is incomplete, so it cannot pass (exit code 3)" in result.output
-
-
-def test_incomplete_scan_without_fail_on_exits_0(internet: FakeInternet, tmp_path: Path) -> None:
-    internet.osv.failures["/v1/querybatch"] = [httpx.Response(503), httpx.Response(503)]
-
-    result = scan("clean", tmp_path)
-
-    assert result.exit_code == 0
-    assert "Verdict: ACTION NEEDED (clean)" in result.output
-    assert "Warning: the scan is incomplete" in result.output
 
 
 def test_failing_findings_win_over_an_incomplete_scan(
@@ -153,12 +140,10 @@ def test_failing_findings_win_over_an_incomplete_scan(
     # The KEV list is unavailable, but the fixable high findings are still known.
     internet.cisa.queued = [httpx.Response(503), httpx.Response(503)]
 
-    result = scan("node_app", tmp_path, "--fail-on", "high")
-
-    assert result.exit_code == 1
+    assert scan("node_app", tmp_path, "--fail-on", "high").exit_code == 1
 
 
-# --- Exit code 2: invalid usage or input ---
+# --- Exit code 2: invalid usage or input; nothing is written ---
 
 
 @pytest.mark.parametrize(
@@ -181,24 +166,23 @@ def test_invalid_usage_exits_2(
     assert internet.request_count() == 0
 
 
-def test_unsupported_file_exits_2(internet: FakeInternet, tmp_path: Path) -> None:
-    other = tmp_path / "Pipfile.lock"
-    other.write_text("{}", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("Pipfile.lock", "{}", "Pipfile.lock: unsupported file"),
+        ("package-lock.json", "{broken", "Error: package-lock.json: "),
+    ],
+)
+def test_bad_input_file_exits_2(
+    internet: FakeInternet, tmp_path: Path, name: str, text: str, message: str
+) -> None:
+    (tmp_path / name).write_text(text, encoding="utf-8")
 
-    result = run("scan", other, "--output-dir", tmp_path / "out")
-
-    assert result.exit_code == 2
-    assert "Pipfile.lock: unsupported file" in result.output
-    assert not (tmp_path / "out").exists()  # nothing is written
-
-
-def test_broken_lockfile_exits_2(internet: FakeInternet, tmp_path: Path) -> None:
-    (tmp_path / "package-lock.json").write_text("{broken", encoding="utf-8")
-
-    result = run("scan", tmp_path, "--output-dir", tmp_path / "out")
+    result = run("scan", tmp_path / name, "--output-dir", tmp_path / "out")
 
     assert result.exit_code == 2
-    assert result.output.startswith("Error: package-lock.json: ")
+    assert message in result.output
+    assert not (tmp_path / "out").exists()
 
 
 def test_output_that_cannot_be_written_exits_2(internet: FakeInternet, tmp_path: Path) -> None:
@@ -211,7 +195,7 @@ def test_output_that_cannot_be_written_exits_2(internet: FakeInternet, tmp_path:
     assert result.output.startswith(f"Error: {blocker}: cannot write the output files")
 
 
-# --- Cache file that cannot be used (planned on Day 2) ---
+# --- Cache file that cannot be used ---
 
 
 def test_damaged_cache_falls_back_to_memory_with_a_notice(
@@ -231,9 +215,6 @@ def test_damaged_cache_falls_back_to_memory_with_a_notice(
     assert damaged.read_bytes() == b"not a database " * 100  # left untouched
 
 
-# --- Help ---
-
-
 def test_help_lists_every_exit_code() -> None:
     result = run("scan", "--help")
 
@@ -247,7 +228,16 @@ def test_help_lists_every_exit_code() -> None:
         assert line in result.output
 
 
-# --- exit_code() and the D20 rules, on synthetic results ---
+def test_pause_waits_for_the_given_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+    monkeypatch.setattr(cli.time, "sleep", waits.append)
+
+    cli._pause(2.0)
+
+    assert waits == [2.0]
+
+
+# --- exit_code() and the console summary, on synthetic results ---
 
 
 def synthetic(*severities: Severity, errors: tuple[str, ...] = (), kev: bool = False) -> ScanResult:
@@ -294,37 +284,36 @@ def test_exit_code(result: ScanResult, threshold: Severity | None, code: int) ->
     assert cli.exit_code(result, threshold) == code
 
 
-def test_unknown_findings_are_named_in_the_console_at_high(tmp_path: Path) -> None:
-    result = synthetic(Severity.UNKNOWN, Severity.UNKNOWN)
-
-    text = cli.console_summary(result, Severity.HIGH, tmp_path / "s", tmp_path / "r", 0)
-
-    assert (
-        "Warning: 2 findings have no severity rating and do not fail --fail-on high; "
-        "review them in the report."
-    ) in text
-    assert "--fail-on high: passed." in text
-
-
-def test_pause_waits_for_the_given_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    waits: list[float] = []
-    monkeypatch.setattr(cli.time, "sleep", waits.append)
-
-    cli._pause(2.0)
-
-    assert waits == [2.0]
-
-
-def test_notices_are_printed(tmp_path: Path) -> None:
-    result = replace(synthetic(), notices=("Cache unusable.",))
-
-    assert "Notice: Cache unusable." in cli.console_summary(result, None, tmp_path, tmp_path, 0)
-
-
-def test_malicious_packages_are_counted_in_the_console_and_never_called_unknown(
+@pytest.mark.parametrize(
+    ("result", "threshold", "present", "absent"),
+    [
+        (
+            synthetic(Severity.UNKNOWN, Severity.UNKNOWN),
+            Severity.HIGH,
+            [
+                "Warning: 2 findings have no severity rating and do not fail --fail-on high; "
+                "review them in the report.",
+                "--fail-on high: passed.",
+            ],
+            [],
+        ),
+        (replace(synthetic(), notices=("Cache unusable.",)), None, ["Notice: Cache unusable."], []),
+        (
+            malicious_result(),
+            Severity.HIGH,
+            ["Findings: 1 malicious, 0 critical, 0 high, 0 medium, 0 low, 0 unknown;"],
+            ["no severity rating"],  # malicious packages are never called unknown
+        ),
+    ],
+)
+def test_console_summary(
     tmp_path: Path,
+    result: ScanResult,
+    threshold: Severity | None,
+    present: list[str],
+    absent: list[str],
 ) -> None:
-    text = cli.console_summary(malicious_result(), Severity.HIGH, tmp_path / "s", tmp_path / "r", 1)
+    text = cli.console_summary(result, threshold, tmp_path / "s", tmp_path / "r", 0)
 
-    assert "Findings: 1 malicious, 0 critical, 0 high, 0 medium, 0 low, 0 unknown;" in text
-    assert "no severity rating" not in text
+    assert all(line in text for line in present)
+    assert not any(line in text for line in absent)

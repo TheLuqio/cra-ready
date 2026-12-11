@@ -41,155 +41,107 @@ def scan(path: Path, internet: FakeInternet, cache: ResponseCache) -> ScanOutput
     )
 
 
-def statuses(output: ScanOutput) -> dict[str, str]:
-    return {check.check_id: check.status.value for check in output.result.checks}
+def statuses(output: ScanOutput) -> str:
+    return " ".join(check.status.value for check in output.result.checks)
 
 
 # --- Whole scans of the fixture projects ---
 
 
-def test_clean_project_is_ready(internet: FakeInternet, cache: ResponseCache) -> None:
-    output = scan(PROJECTS / "clean", internet, cache)
+@pytest.mark.parametrize(
+    ("path", "verdict", "checks", "inputs", "findings"),
+    [
+        ("clean", Verdict.READY, "PASS PASS PASS PASS PASS", ("requirements.txt",), 0),
+        # Duplicates are merged (D15); C5 fails on the unpinned line.
+        ("python_app", Verdict.NOT_READY, "PASS PASS FAIL FAIL FAIL", ("requirements.txt",), 16),
+        ("node_app", Verdict.NOT_READY, "PASS FAIL FAIL FAIL PASS", ("package-lock.json",), 17),
+        (
+            "mixed_app",
+            Verdict.NOT_READY,
+            "PASS PASS FAIL FAIL PASS",
+            ("requirements.txt", "package-lock.json"),
+            5,
+        ),
+        (  # a single file; the five findings are all in the lockfile
+            "mixed_app/package-lock.json",
+            Verdict.NOT_READY,
+            "PASS PASS FAIL FAIL PASS",
+            ("package-lock.json",),
+            5,
+        ),
+    ],
+)
+def test_fixture_projects(
+    path: str,
+    verdict: Verdict,
+    checks: str,
+    inputs: tuple[str, ...],
+    findings: int,
+    internet: FakeInternet,
+    cache: ResponseCache,
+) -> None:
+    output = scan(PROJECTS / path, internet, cache)
     result = output.result
 
-    assert result.verdict is Verdict.READY
-    assert set(statuses(output).values()) == {"PASS"}
-    assert result.project_name == "clean"
-    assert result.findings == ()
+    assert (result.verdict, statuses(output)) == (verdict, checks)
+    assert (result.provenance.input_files, len(result.findings)) == (inputs, findings)
+    assert result.project_name == path.split("/")[0]  # a file's project is its folder
     assert result.is_complete
+    assert validate_sbom(output.sbom) == ()
+    ranks = [f.vulnerability.severity.rank for f in result.findings if not f.in_kev]
+    assert ranks == sorted(ranks, reverse=True)  # the most urgent first (D19)
 
 
-def test_python_project_with_fixable_high_findings_is_not_ready(
-    internet: FakeInternet, cache: ResponseCache
-) -> None:
-    output = scan(PROJECTS / "python_app", internet, cache)
-    result = output.result
+def test_details_of_the_recorded_projects(internet: FakeInternet, cache: ResponseCache) -> None:
+    python = scan(PROJECTS / "python_app", internet, cache).result
+    node = scan(PROJECTS / "node_app", internet, cache).result
+    mixed = scan(PROJECTS / "mixed_app", internet, cache).result
 
-    assert result.verdict is Verdict.NOT_READY
-    assert statuses(output) == {
-        "C1": "PASS",
-        "C2": "PASS",
-        "C3": "FAIL",
-        "C4": "FAIL",
-        "C5": "FAIL",
-    }
-    assert {f.component.name for f in result.findings} == {"requests", "urllib3"}
-    # Duplicates are merged (D15) and the most urgent finding comes first (D19).
-    assert len(result.findings) == 16
-    assert result.findings[0].vulnerability.severity.rank >= (
-        result.findings[-1].vulnerability.severity.rank
-    )
-
-
-def test_parse_warnings_name_their_file(internet: FakeInternet, cache: ResponseCache) -> None:
-    result = scan(PROJECTS / "python_app", internet, cache).result
-
-    (warning,) = result.warnings
-    assert warning.source == "requirements.txt"
-    assert warning.line == 7
+    assert {f.component.name for f in python.findings} == {"requests", "urllib3"}
+    (warning,) = python.warnings
+    assert (warning.source, warning.line) == ("requirements.txt", 7)
     assert "-e ." in warning.message
-
-
-def test_npm_project_with_kev_finding_is_not_ready(
-    internet: FakeInternet, cache: ResponseCache
-) -> None:
-    result = scan(PROJECTS / "node_app", internet, cache).result
-
-    assert result.verdict is Verdict.NOT_READY
-    (exploited,) = [f for f in result.findings if f.in_kev]
-    assert exploited.vulnerability.id == "GHSA-2m8v-572m-ff2v"
+    exploited = node.findings[0]  # KEV findings are ranked first
+    assert (exploited.vulnerability.id, exploited.in_kev) == ("GHSA-2m8v-572m-ff2v", True)
     assert "CVE-2021-21315" in exploited.vulnerability.aliases
-    assert result.findings[0] == exploited  # KEV findings are ranked first
+    assert {c.ecosystem for c in mixed.components} == {Ecosystem.PYPI, Ecosystem.NPM}
 
 
-def test_folder_with_both_files_scans_both(internet: FakeInternet, cache: ResponseCache) -> None:
-    result = scan(PROJECTS / "mixed_app", internet, cache).result
+def test_sbom_provenance_and_cache(internet: FakeInternet, cache: ResponseCache) -> None:
+    first = scan(PROJECTS / "clean", internet, cache)
+    requests = internet.request_count()
+    second = scan(PROJECTS / "clean", internet, cache).result
 
-    assert result.provenance.input_files == ("requirements.txt", "package-lock.json")
-    assert {c.ecosystem for c in result.components} == {Ecosystem.PYPI, Ecosystem.NPM}
-
-
-def test_a_single_file_can_be_scanned(internet: FakeInternet, cache: ResponseCache) -> None:
-    result = scan(PROJECTS / "mixed_app" / "package-lock.json", internet, cache).result
-
-    assert result.provenance.input_files == ("package-lock.json",)
-    assert result.project_name == "mixed_app"
-    assert {c.ecosystem for c in result.components} == {Ecosystem.NPM}
-
-
-# --- SBOM and provenance ---
-
-
-def test_sbom_is_returned_valid_and_uses_the_given_time_and_serial(
-    internet: FakeInternet, cache: ResponseCache
-) -> None:
-    sbom = scan(PROJECTS / "mixed_app", internet, cache).sbom
-
-    assert validate_sbom(sbom) == ()
-    assert sbom["serialNumber"] == f"urn:uuid:{SERIAL}"
-    assert sbom["metadata"]["timestamp"] == "2026-12-09T10:30:00Z"
-    assert len(sbom["components"]) == 2
-
-
-def test_provenance_of_a_fresh_scan(internet: FakeInternet, cache: ResponseCache) -> None:
-    result = scan(PROJECTS / "clean", internet, cache).result
-
-    provenance = result.provenance
-    assert provenance.tool_version == "0.1.0"
-    assert provenance.vulnerability_source == "OSV.dev"
+    assert first.sbom["serialNumber"] == f"urn:uuid:{SERIAL}"
+    assert first.sbom["metadata"]["timestamp"] == "2026-12-09T10:30:00Z"
+    provenance = first.result.provenance
+    assert (provenance.tool_version, provenance.vulnerability_source) == ("0.1.0", "OSV.dev")
     assert provenance.kev_catalog_version == "2026.12.08"
     # One OSV query result for packaging, plus the KEV catalogue.
     assert (provenance.cached_results, provenance.fetched_results) == (0, 2)
-    assert result.scanned_at == SCANNED_AT
-
-
-def test_second_scan_comes_from_the_cache(internet: FakeInternet, cache: ResponseCache) -> None:
-    first = scan(PROJECTS / "node_app", internet, cache).result
-    requests_after_first = internet.request_count()
-
-    second = scan(PROJECTS / "node_app", internet, cache).result
-
-    assert internet.request_count() == requests_after_first  # nothing new was sent
-    assert second.findings == first.findings
-    assert second.provenance.fetched_results == 0
-    assert second.provenance.cached_results == first.provenance.fetched_results
+    assert first.result.scanned_at == SCANNED_AT
+    assert internet.request_count() == requests  # the second scan sent nothing
+    assert (second.provenance.cached_results, second.provenance.fetched_results) == (2, 0)
+    assert second.findings == first.result.findings
 
 
 # --- Network failures make the scan incomplete, never READY ---
 
 
-def test_osv_outage_without_findings_is_action_needed_not_ready(
+def test_osv_outage_without_findings_is_action_needed(
     internet: FakeInternet, cache: ResponseCache
 ) -> None:
-    # Both attempts (the request and its one retry) fail, so nothing is known about the
-    # project's dependencies. The clean project would otherwise be READY.
+    # Both attempts fail, so nothing is known about the clean project's dependencies.
     internet.osv.failures["/v1/querybatch"] = [httpx.Response(503), httpx.Response(503)]
 
     output = scan(PROJECTS / "clean", internet, cache)
-    result = output.result
 
-    assert result.findings == ()
-    assert not result.is_complete
-    assert "OSV lookup failed for 1 component(s) (packaging 24.1)" in result.errors[0]
-    assert statuses(output) == {
-        "C1": "PASS",
-        "C2": "NOT CHECKED",
-        "C3": "NOT CHECKED",
-        "C4": "NOT CHECKED",
-        "C5": "PASS",
-    }
-    assert result.verdict is Verdict.ACTION_NEEDED
+    assert (output.result.findings, output.result.is_complete) == ((), False)
+    assert "OSV lookup failed for 1 component(s) (packaging 24.1)" in output.result.errors[0]
+    assert statuses(output) == "PASS NOT CHECKED NOT CHECKED NOT CHECKED PASS"
+    assert output.result.verdict is Verdict.ACTION_NEEDED
     assert validate_sbom(output.sbom) == ()  # the SBOM is still produced
-
-
-def test_failures_are_not_cached(internet: FakeInternet, cache: ResponseCache) -> None:
-    internet.osv.failures["/v1/querybatch"] = [httpx.Response(503), httpx.Response(503)]
-    scan(PROJECTS / "clean", internet, cache)
-
-    retried = scan(PROJECTS / "clean", internet, cache).result
-
-    assert retried.is_complete
-    assert retried.verdict is Verdict.READY
+    assert scan(PROJECTS / "clean", internet, cache).result.verdict is Verdict.READY  # not cached
 
 
 def test_kev_outage_keeps_findings_but_cannot_check_c2(
@@ -206,51 +158,54 @@ def test_kev_outage_keeps_findings_but_cannot_check_c2(
         " ConnectError: refused (after one retry)",
     )
     assert result.provenance.kev_catalog_version is None
-    assert statuses(output)["C2"] == "NOT CHECKED"
+    assert output.result.checks[1].status.value == "NOT CHECKED"
     assert not any(f.in_kev for f in result.findings)
-    # The fixable high findings are still known, so the verdict stays NOT READY.
-    assert result.verdict is Verdict.NOT_READY
+    assert result.verdict is Verdict.NOT_READY  # the fixable high findings are still known
 
 
 # --- Input problems raise InputError (the CLI turns it into exit code 2) ---
 
 
-def test_missing_path(tmp_path: Path) -> None:
-    with pytest.raises(InputError, match="no such file or folder"):
-        find_inputs(tmp_path / "nowhere")
+@pytest.mark.parametrize(
+    ("files", "target", "message"),
+    [
+        ({}, "nowhere", "no such file or folder"),
+        (
+            {"requirements-dev.txt": "flask==3.0.0\n"},
+            "requirements-dev.txt",
+            "requirements-dev.txt: unsupported file; expected requirements.txt or",
+        ),
+        ({"README.md": "hello\n"}, ".", "no requirements.txt or package-lock.json found"),
+        ({"backend/requirements.txt": "flask==3.0.0\n"}, ".", "found in this folder"),
+    ],
+)
+def test_find_inputs_rejects(tmp_path: Path, files: dict, target: str, message: str) -> None:
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+
+    with pytest.raises(InputError, match=message):
+        find_inputs(tmp_path / target)
 
 
-def test_unsupported_file_name(tmp_path: Path) -> None:
-    other = tmp_path / "requirements-dev.txt"
-    other.write_text("flask==3.0.0\n", encoding="utf-8")
-
-    with pytest.raises(
-        InputError, match=r"requirements-dev.txt: unsupported file; expected requirements.txt or"
-    ):
-        find_inputs(other)
-
-
-def test_folder_without_dependency_files(tmp_path: Path) -> None:
-    (tmp_path / "README.md").write_text("hello\n", encoding="utf-8")
-
-    with pytest.raises(InputError, match="no requirements.txt or package-lock.json found"):
-        find_inputs(tmp_path)
-
-
-def test_subfolders_are_not_searched(tmp_path: Path) -> None:
-    (tmp_path / "backend").mkdir()
-    (tmp_path / "backend" / "requirements.txt").write_text("flask==3.0.0\n", encoding="utf-8")
-
-    with pytest.raises(InputError, match="found in this folder"):
-        find_inputs(tmp_path)
-
-
-def test_file_that_is_not_utf8(
-    tmp_path: Path, internet: FakeInternet, cache: ResponseCache
+@pytest.mark.parametrize(
+    ("name", "content", "message"),
+    [
+        ("requirements.txt", b"flask==3.0.0 \xff\xfe\n", "requirements.txt: not a UTF-8 text file"),
+        ("package-lock.json", b"{not json", "^package-lock.json: "),
+    ],
+)
+def test_unreadable_files_send_nothing(
+    tmp_path: Path,
+    internet: FakeInternet,
+    cache: ResponseCache,
+    name: str,
+    content: bytes,
+    message: str,
 ) -> None:
-    (tmp_path / "requirements.txt").write_bytes(b"flask==3.0.0 \xff\xfe\n")
+    (tmp_path / name).write_bytes(content)
 
-    with pytest.raises(InputError, match="requirements.txt: not a UTF-8 text file"):
+    with pytest.raises(InputError, match=message):
         scan(tmp_path, internet, cache)
     assert internet.request_count() == 0
 
@@ -267,11 +222,3 @@ def test_file_that_cannot_be_read(
 
     with pytest.raises(InputError, match=r"requirements.txt: cannot be read \(Permission denied\)"):
         scan(tmp_path, internet, cache)
-
-
-def test_broken_lockfile(tmp_path: Path, internet: FakeInternet, cache: ResponseCache) -> None:
-    (tmp_path / "package-lock.json").write_text("{not json", encoding="utf-8")
-
-    with pytest.raises(InputError, match="^package-lock.json: "):
-        scan(tmp_path, internet, cache)
-    assert internet.request_count() == 0
