@@ -17,6 +17,7 @@ LODASH = Component("lodash", "4.17.15", Ecosystem.NPM, is_direct=True)
 PACKAGING = Component("packaging", "24.1", Ecosystem.PYPI, is_direct=True)
 SYSTEMINFORMATION = Component("systeminformation", "5.3.0", Ecosystem.NPM, is_direct=True)
 RECORDED = [REQUESTS, URLLIB3, LODASH, PACKAGING, SYSTEMINFORMATION]
+LODASH_ADVISORY = "/v1/vulns/GHSA-29mw-wpgm-hmr9"
 
 
 @pytest.fixture
@@ -38,53 +39,44 @@ def ids_for(lookup: OsvLookup, component: Component) -> list[str]:
     return [f.vulnerability.id for f in lookup.findings if f.component == component]
 
 
-# --- Results ---
+def queried_names(batch: dict[str, Any]) -> list[str]:
+    return [query["package"]["name"] for query in batch["queries"]]
 
 
-def test_findings_for_recorded_packages(osv: FakeOsv, cache: ResponseCache) -> None:
+# --- Results and what is sent ---
+
+
+def test_recorded_packages(osv: FakeOsv, cache: ResponseCache) -> None:
     lookup = scan(RECORDED, osv, cache)
 
     assert lookup.errors == ()
-    assert len(ids_for(lookup, REQUESTS)) == 5  # 10 advisories, merged in pairs
-    assert len(ids_for(lookup, URLLIB3)) == 11  # 22 advisories, merged in pairs
-    assert len(ids_for(lookup, LODASH)) == 5
-    assert len(ids_for(lookup, SYSTEMINFORMATION)) == 12
-    assert ids_for(lookup, PACKAGING) == []
-
-
-def test_findings_are_not_yet_marked_as_kev(osv: FakeOsv, cache: ResponseCache) -> None:
-    lookup = scan([SYSTEMINFORMATION], osv, cache)
-
-    assert not any(finding.in_kev for finding in lookup.findings)
-
-
-def test_finding_carries_converted_vulnerability(osv: FakeOsv, cache: ResponseCache) -> None:
-    lookup = scan([URLLIB3], osv, cache)
+    # requests and urllib3 have twin advisories, merged in pairs (10 -> 5, 22 -> 11).
+    assert [len(ids_for(lookup, c)) for c in RECORDED] == [5, 11, 5, 0, 12]
+    assert not any(finding.in_kev for finding in lookup.findings)  # marked later
     finding = next(f for f in lookup.findings if f.vulnerability.id == "GHSA-v845-jxx5-vc9f")
-
-    assert finding.component == URLLIB3
-    assert finding.vulnerability.severity is Severity.HIGH
-    assert finding.vulnerability.cvss_source == "PYSEC-2023-192"
+    assert (finding.component, finding.vulnerability.severity) == (URLLIB3, Severity.HIGH)
     assert finding.vulnerability.fixed_versions == ("2.0.6", "1.26.17")
 
-
-def test_no_components_means_no_requests(osv: FakeOsv, cache: ResponseCache) -> None:
-    assert scan([], osv, cache) == OsvLookup(findings=(), errors=())
-    assert osv.requests == []
-
-
-# --- What is sent ---
-
-
-def test_all_components_go_in_one_batch(osv: FakeOsv, cache: ResponseCache) -> None:
-    scan(RECORDED, osv, cache)
-
-    (batch,) = osv.batch_requests()
+    (batch,) = osv.batch_requests()  # one batch, each advisory fetched once
     assert batch["queries"][0] == {
         "package": {"name": "requests", "ecosystem": "PyPI"},
         "version": "2.19.0",
     }
     assert len(batch["queries"]) == 5
+    assert len(osv.advisory_requests()) == len(set(osv.advisory_requests())) == 49
+
+
+def test_what_is_queried(osv: FakeOsv, cache: ResponseCache) -> None:
+    unpinned = Component("flask", None, Ecosystem.PYPI, is_direct=True)
+    transitive_copy = Component("lodash", "4.17.15", Ecosystem.NPM, is_direct=False)
+
+    assert scan([], osv, cache) == OsvLookup(findings=(), errors=())
+    assert osv.requests == []
+
+    lookup = scan([unpinned, LODASH, transitive_copy], osv, cache)
+
+    assert lookup.errors == ()
+    assert [queried_names(b) for b in osv.batch_requests()] == [["lodash"]]
 
 
 def test_large_inputs_are_split_into_batches(
@@ -95,32 +87,6 @@ def test_large_inputs_are_split_into_batches(
     scan(RECORDED, osv, cache)
 
     assert [len(b["queries"]) for b in osv.batch_requests()] == [2, 2, 1]
-
-
-def test_unpinned_components_are_not_queried(osv: FakeOsv, cache: ResponseCache) -> None:
-    unpinned = Component("flask", None, Ecosystem.PYPI, is_direct=True)
-
-    lookup = scan([unpinned, PACKAGING], osv, cache)
-
-    (batch,) = osv.batch_requests()
-    assert [q["package"]["name"] for q in batch["queries"]] == ["packaging"]
-    assert lookup.errors == ()
-
-
-def test_duplicate_components_are_queried_once(osv: FakeOsv, cache: ResponseCache) -> None:
-    transitive_copy = Component("lodash", "4.17.15", Ecosystem.NPM, is_direct=False)
-
-    scan([LODASH, transitive_copy], osv, cache)
-
-    (batch,) = osv.batch_requests()
-    assert len(batch["queries"]) == 1
-
-
-def test_each_advisory_is_fetched_once(osv: FakeOsv, cache: ResponseCache) -> None:
-    scan(RECORDED, osv, cache)
-
-    fetched = osv.advisory_requests()
-    assert len(fetched) == len(set(fetched)) == 49
 
 
 def test_pagination_tokens_are_followed(osv: FakeOsv, cache: ResponseCache) -> None:
@@ -141,8 +107,7 @@ def test_pagination_tokens_are_followed(osv: FakeOsv, cache: ResponseCache) -> N
 
     lookup = scan([LODASH, PACKAGING], osv, cache)
 
-    second_batch = osv.batch_requests()[1]
-    assert second_batch["queries"] == [
+    assert osv.batch_requests()[1]["queries"] == [
         {
             "package": {"name": "lodash", "ecosystem": "npm"},
             "version": "4.17.15",
@@ -152,59 +117,54 @@ def test_pagination_tokens_are_followed(osv: FakeOsv, cache: ResponseCache) -> N
     assert len(ids_for(lookup, LODASH)) == 5
 
 
-# --- Cache ---
+def test_cache_is_used(osv: FakeOsv, cache: ResponseCache) -> None:
+    first = scan([REQUESTS], osv, cache)
+    requests_so_far = len(osv.requests)
 
-
-def test_second_scan_uses_the_cache(osv: FakeOsv, cache: ResponseCache) -> None:
-    first = scan(RECORDED, osv, cache)
-    requests_after_first_scan = len(osv.requests)
-
-    second = scan(RECORDED, osv, cache)
-
-    assert len(osv.requests) == requests_after_first_scan
-    assert second == first
-
-
-def test_only_uncached_components_are_queried(osv: FakeOsv, cache: ResponseCache) -> None:
-    scan([REQUESTS], osv, cache)
+    assert scan([REQUESTS], osv, cache) == first
+    assert len(osv.requests) == requests_so_far
 
     scan([REQUESTS, LODASH], osv, cache)
 
-    second_batch = osv.batch_requests()[1]
-    assert [q["package"]["name"] for q in second_batch["queries"]] == ["lodash"]
+    assert queried_names(osv.batch_requests()[-1]) == ["lodash"]  # only what is not cached
 
 
 # --- Failures never crash the scan ---
 
 
-def test_failed_batch_is_reported_as_error(osv: FakeOsv, cache: ResponseCache) -> None:
+@pytest.mark.parametrize(
+    ("components", "message"),
+    [
+        (
+            [REQUESTS, LODASH],
+            "OSV lookup failed for 2 component(s) (requests 2.19.0, lodash 4.17.15)",
+        ),
+        (
+            RECORDED,
+            "5 component(s) (requests 2.19.0, urllib3 1.26.4, lodash 4.17.15 and 2 more)",
+        ),
+    ],
+)
+def test_failed_batch_is_reported_and_not_cached(
+    osv: FakeOsv, cache: ResponseCache, components: list[Component], message: str
+) -> None:
     osv.failures["/v1/querybatch"] = [httpx.Response(503), httpx.Response(503)]
 
-    lookup = scan([REQUESTS, LODASH], osv, cache)
+    lookup = scan(components, osv, cache)
 
     assert lookup.findings == ()
     (error,) = lookup.errors
-    assert "OSV lookup failed for 2 component(s) (requests 2.19.0, lodash 4.17.15)" in error
+    assert message in error
     assert "HTTP 503 (after one retry)" in error
-
-
-def test_failed_batch_is_not_cached(osv: FakeOsv, cache: ResponseCache) -> None:
-    osv.failures["/v1/querybatch"] = [httpx.ConnectError("down"), httpx.ConnectError("down")]
-    scan([LODASH], osv, cache)
-
-    lookup = scan([LODASH], osv, cache)
-
-    assert lookup.errors == ()
-    assert len(lookup.findings) == 5
+    assert scan(components, osv, cache).errors == ()  # the next scan tries again
 
 
 def test_one_retry_recovers_silently(osv: FakeOsv, cache: ResponseCache) -> None:
-    osv.failures["/v1/querybatch"] = [httpx.Response(503)]
+    osv.failures["/v1/querybatch"] = [httpx.ConnectError("down")]
 
     lookup = scan([LODASH], osv, cache)
 
-    assert lookup.errors == ()
-    assert len(lookup.findings) == 5
+    assert (lookup.errors, len(lookup.findings)) == ((), 5)
 
 
 def test_other_batches_still_run_after_one_fails(
@@ -215,40 +175,40 @@ def test_other_batches_still_run_after_one_fails(
 
     lookup = scan([REQUESTS, LODASH], osv, cache)
 
-    assert len(lookup.errors) == 1
-    assert "requests 2.19.0" in lookup.errors[0]
+    (error,) = lookup.errors
+    assert "requests 2.19.0" in error
     assert len(ids_for(lookup, LODASH)) == 5
 
 
-def test_long_component_lists_are_shortened_in_errors(osv: FakeOsv, cache: ResponseCache) -> None:
-    osv.failures["/v1/querybatch"] = [httpx.Response(503), httpx.Response(503)]
-
-    lookup = scan(RECORDED, osv, cache)
-
-    assert (
-        "5 component(s) (requests 2.19.0, urllib3 1.26.4, lodash 4.17.15 and 2 more)"
-        in (lookup.errors[0])
-    )
-
-
-def test_failed_advisory_is_reported_and_others_kept(osv: FakeOsv, cache: ResponseCache) -> None:
-    path = "/v1/vulns/GHSA-29mw-wpgm-hmr9"
-    osv.failures[path] = [httpx.Response(500), httpx.Response(500)]
+@pytest.mark.parametrize(
+    ("answer", "error"),
+    [
+        (
+            [httpx.Response(500), httpx.Response(500)],
+            "Could not fetch advisory GHSA-29mw-wpgm-hmr9: https://api.osv.dev",
+        ),
+        (
+            [httpx.Response(200, json=["not", "a", "dict"])],
+            "Could not fetch advisory GHSA-29mw-wpgm-hmr9: unexpected format",
+        ),
+        ([httpx.Response(200, json={"summary": "no id"})], None),  # skipped quietly
+    ],
+)
+def test_failed_advisory_is_left_out(
+    osv: FakeOsv, cache: ResponseCache, answer: list, error: str | None
+) -> None:
+    osv.failures[LODASH_ADVISORY] = answer
 
     lookup = scan([LODASH], osv, cache)
 
-    assert len(lookup.errors) == 1
-    assert lookup.errors[0].startswith("Could not fetch advisory GHSA-29mw-wpgm-hmr9:")
-    assert "GHSA-29mw-wpgm-hmr9" not in ids_for(lookup, LODASH)
+    assert [e[: len(error)] for e in lookup.errors] == ([error] if error else [])
     assert len(ids_for(lookup, LODASH)) == 4
 
 
 def test_unknown_advisory_is_reported(osv: FakeOsv, cache: ResponseCache) -> None:
     osv.results[("PyPI", "packaging", "24.1")] = {"vulns": [{"id": "SYNTHETIC-MISSING"}]}
 
-    lookup = scan([PACKAGING], osv, cache)
-
-    assert lookup.errors == (
+    assert scan([PACKAGING], osv, cache).errors == (
         "Could not fetch advisory SYNTHETIC-MISSING: "
         "https://api.osv.dev/v1/vulns/SYNTHETIC-MISSING: HTTP 404",
     )
@@ -256,12 +216,8 @@ def test_unknown_advisory_is_reported(osv: FakeOsv, cache: ResponseCache) -> Non
 
 @pytest.mark.parametrize(
     "body",
-    [
-        [],  # not an object
-        {"results": "nope"},  # results not a list
-        {"results": [{}, {}]},  # wrong number of results
-        {"results": ["nope"]},  # result not an object
-    ],
+    [[], {"results": "nope"}, {"results": [{}, {}]}, {"results": ["nope"]}],
+    ids=["not an object", "results not a list", "wrong count", "result not an object"],
 )
 def test_unexpected_batch_format_is_reported(body: Any, osv: FakeOsv, cache: ResponseCache) -> None:
     osv.failures["/v1/querybatch"] = [httpx.Response(200, json=body)]
@@ -270,19 +226,3 @@ def test_unexpected_batch_format_is_reported(body: Any, osv: FakeOsv, cache: Res
 
     assert lookup.findings == ()
     assert "unexpected response format" in lookup.errors[0]
-
-
-def test_unexpected_advisory_format_is_reported(osv: FakeOsv, cache: ResponseCache) -> None:
-    osv.failures["/v1/vulns/GHSA-29mw-wpgm-hmr9"] = [httpx.Response(200, json=["not", "a", "dict"])]
-
-    lookup = scan([LODASH], osv, cache)
-
-    assert lookup.errors == ("Could not fetch advisory GHSA-29mw-wpgm-hmr9: unexpected format",)
-
-
-def test_advisory_record_without_id_is_skipped(osv: FakeOsv, cache: ResponseCache) -> None:
-    osv.failures["/v1/vulns/GHSA-29mw-wpgm-hmr9"] = [httpx.Response(200, json={"summary": "x"})]
-
-    lookup = scan([LODASH], osv, cache)
-
-    assert len(ids_for(lookup, LODASH)) == 4

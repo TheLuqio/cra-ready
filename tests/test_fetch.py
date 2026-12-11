@@ -12,10 +12,10 @@ class Server:
 
     def __init__(self, *queued: httpx.Response | Exception) -> None:
         self.queued = list(queued)
-        self.calls = 0
+        self.bodies: list[bytes] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.calls += 1
+        self.bodies.append(request.content)
         if self.queued:
             item = self.queued.pop(0)
             if isinstance(item, Exception):
@@ -27,78 +27,45 @@ class Server:
         return httpx.Client(transport=httpx.MockTransport(self))
 
 
-@pytest.fixture
-def pauses() -> list[float]:
-    return []
+@pytest.mark.parametrize(
+    ("queued", "requests", "pauses"),
+    [
+        ([], 1, []),
+        ([httpx.Response(429)], 2, [config.RETRY_DELAY_SECONDS]),
+        ([httpx.Response(500)], 2, [config.RETRY_DELAY_SECONDS]),
+        ([httpx.Response(503)], 2, [config.RETRY_DELAY_SECONDS]),
+        ([httpx.ConnectError("refused")], 2, [config.RETRY_DELAY_SECONDS]),
+    ],
+)
+def test_success_and_one_retry(queued: list, requests: int, pauses: list[float]) -> None:
+    server, slept = Server(*queued), []
+
+    assert get_json(server.client(), URL, slept.append) == {"ok": True}
+    assert (len(server.bodies), slept) == (requests, pauses)
 
 
-def test_success_needs_one_request(pauses: list[float]) -> None:
+def test_post_sends_json_body() -> None:
     server = Server()
 
-    assert get_json(server.client(), URL, pauses.append) == {"ok": True}
-    assert server.calls == 1
-    assert pauses == []
+    assert post_json(server.client(), URL, {"queries": []}, lambda _: None) == {"ok": True}
+    assert server.bodies == [b'{"queries":[]}']
 
 
-def test_post_sends_json_body(pauses: list[float]) -> None:
-    seen: list[bytes] = []
+@pytest.mark.parametrize(
+    ("queued", "message", "requests"),
+    [
+        ([httpx.ReadTimeout("timed out"), httpx.Response(503)], r"HTTP 503 \(after one retry\)", 2),
+        ([httpx.ConnectError("refused")] * 2, "ConnectError: refused", 2),
+        ([httpx.Response(404)], "HTTP 404", 1),  # a client error is not retried
+        ([httpx.Response(200, text="<html>not json</html>")], "not valid JSON", 1),
+    ],
+)
+def test_failures_raise_fetch_error(queued: list, message: str, requests: int) -> None:
+    server = Server(*queued)
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen.append(request.content)
-        return httpx.Response(200, json={"ok": True})
-
-    client = httpx.Client(transport=httpx.MockTransport(handler))
-
-    assert post_json(client, URL, {"queries": []}, pauses.append) == {"ok": True}
-    assert seen == [b'{"queries":[]}']
-
-
-@pytest.mark.parametrize("status", [429, 500, 503])
-def test_temporary_error_is_retried_once(status: int, pauses: list[float]) -> None:
-    server = Server(httpx.Response(status))
-
-    assert get_json(server.client(), URL, pauses.append) == {"ok": True}
-    assert server.calls == 2
-    assert pauses == [config.RETRY_DELAY_SECONDS]
-
-
-def test_connection_error_is_retried_once(pauses: list[float]) -> None:
-    server = Server(httpx.ConnectError("connection refused"))
-
-    assert get_json(server.client(), URL, pauses.append) == {"ok": True}
-    assert server.calls == 2
-
-
-def test_two_failures_raise_fetch_error(pauses: list[float]) -> None:
-    server = Server(httpx.ReadTimeout("timed out"), httpx.Response(503))
-
-    with pytest.raises(FetchError, match=r"HTTP 503 \(after one retry\)"):
-        get_json(server.client(), URL, pauses.append)
-    assert server.calls == 2
-    assert pauses == [config.RETRY_DELAY_SECONDS]
-
-
-def test_two_connection_errors_name_the_problem(pauses: list[float]) -> None:
-    server = Server(httpx.ConnectError("refused"), httpx.ConnectError("refused"))
-
-    with pytest.raises(FetchError, match="ConnectError: refused"):
-        get_json(server.client(), URL, pauses.append)
-
-
-def test_client_error_is_not_retried(pauses: list[float]) -> None:
-    server = Server(httpx.Response(404))
-
-    with pytest.raises(FetchError, match="HTTP 404"):
-        get_json(server.client(), URL, pauses.append)
-    assert server.calls == 1
-    assert pauses == []
-
-
-def test_invalid_json_raises_fetch_error(pauses: list[float]) -> None:
-    server = Server(httpx.Response(200, text="<html>not json</html>"))
-
-    with pytest.raises(FetchError, match="not valid JSON"):
-        get_json(server.client(), URL, pauses.append)
+    with pytest.raises(FetchError, match=message):
+        get_json(server.client(), URL, lambda _: None)
+    assert len(server.bodies) == requests
 
 
 def test_client_identifies_only_the_tool() -> None:

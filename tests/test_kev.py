@@ -35,40 +35,15 @@ def load(cisa: FakeCisa, cache: ResponseCache) -> KevCatalog:
     return load_kev_catalog(cisa.client(), cache, sleep=lambda _: None)
 
 
-# --- Normal loading ---
-
-
-def test_loads_recorded_catalogue(cisa: FakeCisa, cache: ResponseCache) -> None:
-    catalog = load(cisa, cache)
-
-    assert catalog.cve_ids == RECORDED_IDS
-    assert catalog.catalog_version == "2026.12.08"
-    assert catalog.error is None
-
-
-def test_requests_the_official_feed(cisa: FakeCisa, cache: ResponseCache) -> None:
-    load(cisa, cache)
-
-    (request,) = cisa.requests
-    assert str(request.url) == config.KEV_FEED_URL
-    assert request.method == "GET"
-
-
-# --- Cache ---
-
-
-def test_second_load_uses_the_cache(cisa: FakeCisa, cache: ResponseCache) -> None:
+def test_loads_the_official_feed_once_and_caches_only_ids(
+    cisa: FakeCisa, cache: ResponseCache
+) -> None:
     first = load(cisa, cache)
 
-    second = load(cisa, cache)
-
-    assert len(cisa.requests) == 1
-    assert second == first
-
-
-def test_cache_holds_only_version_and_ids(cisa: FakeCisa, cache: ResponseCache) -> None:
-    load(cisa, cache)
-
+    assert first == KevCatalog(frozenset(RECORDED_IDS), "2026.12.08")
+    assert load(cisa, cache) == first
+    (request,) = cisa.requests
+    assert (str(request.url), request.method) == (config.KEV_FEED_URL, "GET")
     assert cache.get("kev:catalog") == {
         "catalog_version": "2026.12.08",
         "cve_ids": sorted(RECORDED_IDS),
@@ -78,47 +53,27 @@ def test_cache_holds_only_version_and_ids(cisa: FakeCisa, cache: ResponseCache) 
 # --- Failures never crash the scan ---
 
 
-def test_network_failure_gives_empty_catalogue_with_error(
+def test_network_failure_gives_an_error_that_is_not_cached(
     cisa: FakeCisa, cache: ResponseCache
 ) -> None:
     cisa.queued = [httpx.ConnectError("refused"), httpx.ConnectError("refused")]
 
-    catalog = load(cisa, cache)
+    failed = load(cisa, cache)
 
-    assert catalog.cve_ids == frozenset()
-    assert catalog.catalog_version is None
-    assert catalog.error is not None
-    assert catalog.error.startswith("Could not load the CISA KEV catalogue:")
-    assert "ConnectError: refused (after one retry)" in catalog.error
-
-
-def test_failure_is_not_cached(cisa: FakeCisa, cache: ResponseCache) -> None:
-    cisa.queued = [httpx.Response(503), httpx.Response(503)]
-    load(cisa, cache)
-
-    catalog = load(cisa, cache)
-
-    assert catalog.error is None
-    assert catalog.cve_ids == RECORDED_IDS
+    assert (failed.cve_ids, failed.catalog_version) == (frozenset(), None)
+    assert (failed.error or "").startswith("Could not load the CISA KEV catalogue:")
+    assert "ConnectError: refused (after one retry)" in (failed.error or "")
+    assert load(cisa, cache).cve_ids == RECORDED_IDS  # the next load tries again
 
 
 def test_one_retry_recovers_silently(cisa: FakeCisa, cache: ResponseCache) -> None:
     cisa.queued = [httpx.Response(503)]
 
-    catalog = load(cisa, cache)
-
-    assert catalog.error is None
+    assert load(cisa, cache).error is None
     assert len(cisa.requests) == 2
 
 
-@pytest.mark.parametrize(
-    "feed",
-    [
-        [],  # not an object
-        {"title": "no list"},  # no vulnerabilities
-        {"vulnerabilities": "nope"},  # vulnerabilities not a list
-    ],
-)
+@pytest.mark.parametrize("feed", [[], {"title": "no list"}, {"vulnerabilities": "nope"}])
 def test_unexpected_format_gives_error(feed: Any, cisa: FakeCisa, cache: ResponseCache) -> None:
     cisa.queued = [httpx.Response(200, json=feed)]
 
@@ -129,41 +84,31 @@ def test_unexpected_format_gives_error(feed: Any, cisa: FakeCisa, cache: Respons
     assert cache.get("kev:catalog") is None
 
 
-# --- Individual entries (synthetic) ---
-
-
-def test_malformed_entries_are_skipped_and_others_kept(
-    cisa: FakeCisa, cache: ResponseCache
-) -> None:
-    feed = {
-        "catalogVersion": "SYNTHETIC",
-        "vulnerabilities": [
-            {"cveID": "CVE-2021-44228"},
-            "not an object",
-            {"vendorProject": "no cveID"},
-            {"cveID": 2021},
-            {"cveID": "NOT-A-CVE"},
-            {"cveID": " cve-2017-5638 "},
-        ],
-    }
+@pytest.mark.parametrize(
+    ("feed", "expected"),
+    [
+        (  # malformed entries are skipped, the others kept
+            {
+                "catalogVersion": "X",
+                "vulnerabilities": [
+                    {"cveID": "CVE-2021-44228"},
+                    "not an object",
+                    {"vendorProject": "no cveID"},
+                    {"cveID": 2021},
+                    {"cveID": "NOT-A-CVE"},
+                    {"cveID": " cve-2017-5638 "},
+                ],
+            },
+            KevCatalog(frozenset({"CVE-2021-44228", "CVE-2017-5638"}), "X"),
+        ),
+        (
+            {"vulnerabilities": [{"cveID": "CVE-2021-44228"}]},
+            KevCatalog(frozenset({"CVE-2021-44228"}), None),
+        ),
+        ({"catalogVersion": "X", "vulnerabilities": []}, KevCatalog(frozenset(), "X")),
+    ],
+)
+def test_entries(feed: dict, expected: KevCatalog, cisa: FakeCisa, cache: ResponseCache) -> None:
     cisa.queued = [httpx.Response(200, json=feed)]
 
-    catalog = load(cisa, cache)
-
-    assert catalog.cve_ids == {"CVE-2021-44228", "CVE-2017-5638"}
-    assert catalog.error is None
-
-
-def test_missing_version_is_none(cisa: FakeCisa, cache: ResponseCache) -> None:
-    cisa.queued = [httpx.Response(200, json={"vulnerabilities": [{"cveID": "CVE-2021-44228"}]})]
-
-    assert load(cisa, cache).catalog_version is None
-
-
-def test_empty_list_is_a_valid_catalogue(cisa: FakeCisa, cache: ResponseCache) -> None:
-    cisa.queued = [httpx.Response(200, json={"catalogVersion": "X", "vulnerabilities": []})]
-
-    catalog = load(cisa, cache)
-
-    assert catalog.cve_ids == frozenset()
-    assert catalog.error is None
+    assert load(cisa, cache) == expected
