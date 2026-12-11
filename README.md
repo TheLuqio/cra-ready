@@ -146,7 +146,7 @@ Console output for the `node_app` fixture project, scanned with `--fail-on high`
 against the recorded data in `tests/fixtures/` (live results today may differ):
 
 ```text
-Verdict: NOT READY (app)
+Verdict: NOT READY (node_app)
 Findings: 1 critical, 12 high, 3 medium, 1 low, 0 unknown; 1 on the CISA KEV list
 Checks: C1 PASS, C2 FAIL, C3 FAIL, C4 FAIL, C5 PASS
 Wrote out/sbom.cdx.json and out/report.json
@@ -202,7 +202,7 @@ link. An excerpt from the same scan:
 ```json
 {
   "report_format": 1,
-  "project": "app",
+  "project": "node_app",
   "verdict": "NOT READY",
   "complete": true,
   "fail_on": "high",
