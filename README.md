@@ -82,7 +82,7 @@ written report: the tool works end to end, CI passes on GitHub on Python 3.11, 3
   (`examples/github-action-gate.yml`), checked locally but not yet run in another project
 - Malicious-package records (`MAL-` IDs) block the build and the verdict (decision D30)
 - An architecture test that keeps every module importing only from lower layers
-  (`tests/test_layers.py`)
+  (`tests/test_architecture.py`)
 - Evaluation scripts that fetch the nine projects, run all tools and print the tables
   (`scripts/evaluate.py`, `scripts/comparison.py`)
 

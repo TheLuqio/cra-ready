@@ -23,7 +23,7 @@ writes the SBOM and a report. Three design rules shape the code:
 ## Layers and modules
 
 All modules are in `src/craready/`. Each layer may import only from the layers above it in
-this table; `tests/test_layers.py` checks this for every module.
+this table; `tests/test_architecture.py` checks this for every module.
 
 | Layer | Module | Responsibility | Pure |
 |---|---|---|---|
@@ -167,8 +167,8 @@ package is 100%.
 - **Levels.** Pure modules are tested with plain values; `scanner.py` and the CLI are tested
   end to end on the fixture projects, including failed lookups, retries and every exit
   code.
-- **Architecture.** `test_architecture.py` checks the network rule and `test_layers.py`
-  the layer rule, both by reading the imports of every module.
+- **Architecture.** `test_architecture.py` checks the layer rule and the network rule by
+  reading the imports of every module.
 - **CI.** GitHub Actions runs ruff and the tests on Python 3.11, 3.12 and 3.13, with every
   action pinned by commit SHA (D28).
 - **Evaluation.** `scripts/evaluate.py` and `scripts/comparison.py` scan nine real projects
