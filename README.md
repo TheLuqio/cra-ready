@@ -1,5 +1,7 @@
 # CRA Ready
 
+[![CI](https://github.com/TheLuqio/cra-ready/actions/workflows/ci.yml/badge.svg)](https://github.com/TheLuqio/cra-ready/actions/workflows/ci.yml)
+
 CRA Ready is a command-line tool that scans a software project's dependency files, generates
 a CycloneDX SBOM, checks the components against OSV.dev and the CISA Known Exploited
 Vulnerabilities list, and produces a readiness report for the EU Cyber Resilience Act.
