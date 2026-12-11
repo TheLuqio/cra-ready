@@ -44,47 +44,20 @@ each of these choices are recorded in [`docs/decisions.md`](docs/decisions.md).
 
 ## Status
 
-All four days of the plan in the specification (section 8) are done, apart from the
-written report: the tool works end to end, CI passes on GitHub on Python 3.11, 3.12 and
-3.13, it has been evaluated on nine real projects against `pip-audit` and `npm audit`
-([`docs/evaluation.md`](docs/evaluation.md)), and its structure is described in
-[`docs/architecture.md`](docs/architecture.md). What it contains:
+The tool works end to end: it reads `requirements.txt` and `package-lock.json` (v2 and v3),
+writes a CycloneDX 1.5 SBOM that is validated against the official schema, looks up every
+pinned component on OSV.dev and the CISA KEV list, runs checks C1-C5 and writes an HTML or
+JSON report with a verdict. With `--fail-on` it can gate a CI build (exit codes 0-3).
 
-- Project setup (`pyproject.toml`, src layout)
-- Data models (`src/craready/models.py`)
-- `requirements.txt` parser (`src/craready/parsers/requirements_txt.py`)
-- `package-lock.json` parser, lockfile v2 and v3 (`src/craready/parsers/npm_lock.py`)
-- CycloneDX 1.5 SBOM generation and validation against the official schema, which ships
-  with the tool (`src/craready/sbom.py`)
-- SQLite response cache with 24-hour expiry (`src/craready/cache.py`)
-- OSV record conversion: severity from CVSS v3/v4 or the advisory label, fixed versions,
-  and merging of duplicate advisories (`src/craready/osv_records.py`)
-- OSV.dev client with batching, pagination, caching and one retry on network errors
-  (`src/craready/osv_client.py`, `src/craready/fetch.py`)
-- CISA KEV catalogue loader with caching (`src/craready/kev.py`)
-- Scoring: KEV marking, fix availability, ranking, counts, severity thresholds and the
-  `--fail-on` rules (`src/craready/scoring.py`)
-- CRA readiness checks C1-C5 with PASS / FAIL / NOT CHECKED, and the verdict
-  (`src/craready/cra_checks.py`)
-- Scan pipeline: finds the input files, runs every step above and records provenance
-  (`src/craready/scanner.py`), tested end to end on fixture projects against fake OSV.dev
-  and CISA servers
-- JSON and HTML reports (`src/craready/report/`): verdict, disclaimer, checks, findings,
-  unpinned packages, parse warnings, scan errors, components and provenance. The HTML page
-  is self-contained: inline CSS, no scripts, nothing loaded from elsewhere
-- "What to fix first": per package, the one upgrade that fixes the most findings
-  (`src/craready/remediation.py`)
-- Command line: `craready scan PATH [--format html|json] [--fail-on critical|high|medium]
-  [--output-dir DIR]`, with exit codes 0-3 (see `craready scan --help`) and a fallback
-  to an in-memory cache when the cache file cannot be used (`src/craready/cli.py`)
-- GitHub Actions: CI for the tool on Python 3.11-3.13 (`.github/workflows/ci.yml`),
-  passing on GitHub, and an example build gate for other projects
-  (`examples/github-action-gate.yml`), checked locally but not yet run in another project
-- Malicious-package records (`MAL-` IDs) block the build and the verdict (decision D30)
-- An architecture test that keeps every module importing only from lower layers
-  (`tests/test_architecture.py`)
-- Evaluation scripts that fetch the nine projects, run all tools and print the tables
-  (`scripts/evaluate.py`, `scripts/comparison.py`)
+- **Tests:** the suite runs fully offline, against recorded API responses and fake servers,
+  and covers every statement of `src/craready`. An architecture test keeps each module
+  importing only from lower layers.
+- **CI:** GitHub Actions runs ruff and the tests on Python 3.11, 3.12 and 3.13
+  (`.github/workflows/ci.yml`). The example build gate for other projects
+  (`examples/github-action-gate.yml`) has not yet run in another repository.
+- **Evaluation:** the tool was compared with `pip-audit` and `npm audit` on nine real
+  projects ([`docs/evaluation.md`](docs/evaluation.md)). The design is described in
+  [`docs/architecture.md`](docs/architecture.md) and [`docs/decisions.md`](docs/decisions.md).
 
 ## Installation
 
