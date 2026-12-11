@@ -6,7 +6,6 @@ import pytest
 from craready.cra_checks import run_checks, verdict
 from craready.models import (
     CheckResult,
-    CheckStatus,
     Component,
     Ecosystem,
     Finding,
@@ -21,7 +20,11 @@ from craready.scoring import score_findings
 FIXTURES = Path(__file__).parent / "fixtures"
 KEV = KevCatalog(frozenset({"CVE-2021-21315"}), "2026.12.08")
 NO_KEV = KevCatalog(frozenset(), "2026.12.08")
+KEV_DOWN = KevCatalog(frozenset(), error="Could not load")
 PINNED = Component("demo-pkg", "1.0.0", Ecosystem.PYPI, is_direct=True)
+FLASK = Component("flask", None, Ecosystem.PYPI, is_direct=True)
+NUMPY = Component("numpy", None, Ecosystem.PYPI, is_direct=True)
+LODASH = Component("lodash", "4.17.21", Ecosystem.NPM, is_direct=True)
 
 
 def finding(
@@ -33,6 +36,14 @@ def finding(
 ) -> Finding:
     vulnerability = Vulnerability(advisory_id, (), "", severity, None, fixed, ())
     return Finding(PINNED, vulnerability, in_kev)
+
+
+def malicious(fixed: tuple[str, ...] = ()) -> Finding:
+    vulnerability = Vulnerability(
+        "MAL-2023-462", ("GHSA-xv2f-5jw4-v95m",), "Malicious code in fsevents",
+        Severity.UNKNOWN, None, fixed, (),
+    )  # fmt: skip
+    return Finding(Component("fsevents", "1.2.9", Ecosystem.NPM, is_direct=False), vulnerability)
 
 
 def checks(
@@ -48,23 +59,15 @@ def checks(
     return {result.check_id: result for result in results}
 
 
-def status(results: dict[str, CheckResult]) -> dict[str, str]:
-    return {check_id: result.status.value for check_id, result in results.items()}
+def statuses(results: dict[str, CheckResult]) -> str:
+    return " ".join(result.status.value for result in results.values())
 
 
-# --- A clean project ---
-
-
-def test_clean_project_passes_everything_and_is_ready() -> None:
+def test_clean_project_titles_themes_and_details() -> None:
     results = checks()
 
-    assert status(results) == {"C1": "PASS", "C2": "PASS", "C3": "PASS", "C4": "PASS", "C5": "PASS"}
+    assert statuses(results) == "PASS PASS PASS PASS PASS"
     assert verdict(results.values()) is Verdict.READY
-
-
-def test_titles_and_themes_follow_the_specification() -> None:
-    results = checks()
-
     assert [(r.title, r.obligation_theme) for r in results.values()] == [
         (
             "Component inventory",
@@ -79,219 +82,191 @@ def test_titles_and_themes_follow_the_specification() -> None:
         ("Remaining vulnerabilities", "Remediate without delay (Annex I, Part II, point (2))"),
         ("Pinned versions", "Supports component documentation (Annex I, Part II, point (1))"),
     ]
-
-
-# --- C1 Component inventory ---
-
-
-def test_c1_counts_components() -> None:
-    assert checks()["C1"].details == (
+    assert results["C1"].details == (
         "An SBOM of 1 component was generated and passes CycloneDX 1.5 schema validation."
     )
-
-
-def test_c1_fails_on_schema_problems_and_blocks() -> None:
-    results = checks(sbom_problems=("bomFormat: 'SPDX' is not one of ['CycloneDX']", "x: y"))
-
-    assert results["C1"].status is CheckStatus.FAIL
-    assert "with 2 problems. First: bomFormat:" in results["C1"].details
-    assert verdict(results.values()) is Verdict.NOT_READY
-
-
-def test_c1_mentions_parse_warnings_without_failing() -> None:
-    result = checks(parse_warnings=2)["C1"]
-
-    assert result.status is CheckStatus.PASS
-    assert result.details.endswith(
-        "Some input was skipped (2 parse warnings); see the parse warnings."
+    assert results["C3"].details == (
+        "No malicious package, and no critical or high vulnerability with a fixed version "
+        "available."
     )
-
-
-# --- C2 Known exploited ---
-
-
-def test_c2_fails_on_kev_finding_and_blocks() -> None:
-    results = checks([finding(Severity.LOW, in_kev=True)], kev=KEV)
-
-    assert results["C2"].status is CheckStatus.FAIL
-    assert (
-        results["C2"].details
-    ) == "1 vulnerability on the CISA KEV list: SYNTHETIC-1 in demo-pkg 1.0.0."
-    assert verdict(results.values()) is Verdict.NOT_READY
-
-
-def test_c2_not_checked_when_kev_list_missing() -> None:
-    results = checks(kev=KevCatalog(frozenset(), error="Could not load"))
-
-    assert results["C2"].status is CheckStatus.NOT_CHECKED
-    assert results["C2"].details == "The CISA KEV list could not be loaded."
-
-
-def test_c2_not_checked_when_vulnerability_data_incomplete() -> None:
-    assert checks(complete=False)["C2"].status is CheckStatus.NOT_CHECKED
-
-
-def test_c2_kev_finding_fails_even_when_data_incomplete() -> None:
-    results = checks([finding(Severity.HIGH, in_kev=True)], complete=False)
-
-    assert results["C2"].status is CheckStatus.FAIL
-
-
-def test_c2_lists_at_most_three_findings() -> None:
-    many = [finding(Severity.LOW, in_kev=True, advisory_id=f"SYNTHETIC-{i}") for i in range(5)]
-
-    assert checks(many)["C2"].details.endswith("SYNTHETIC-2 in demo-pkg 1.0.0 and 2 more.")
-
-
-# --- C3 Critical / high ---
-
-
-@pytest.mark.parametrize("severity", [Severity.CRITICAL, Severity.HIGH])
-def test_c3_fails_on_fixable_serious_finding(severity: Severity) -> None:
-    results = checks([finding(severity, fixed=("1.0.1",))])
-
-    assert results["C3"].status is CheckStatus.FAIL
-    assert results["C3"].details.startswith(
-        "1 critical or high vulnerability with a fixed version available:"
-    )
-    assert verdict(results.values()) is Verdict.NOT_READY
-
-
-def test_c3_ignores_serious_finding_without_fix() -> None:
-    assert checks([finding(Severity.CRITICAL)])["C3"].status is CheckStatus.PASS
-
-
-def test_c3_ignores_fix_on_an_older_release_line() -> None:
-    # Installed 1.0.0; the only "fix" is 0.9.5, which is not an upgrade.
-    assert checks([finding(Severity.HIGH, fixed=("0.9.5",))])["C3"].status is CheckStatus.PASS
-
-
-def test_c3_not_checked_when_data_incomplete() -> None:
-    assert checks(complete=False)["C3"].status is CheckStatus.NOT_CHECKED
-
-
-# --- C4 Remaining vulnerabilities (widened, decision D21) ---
-
-
-@pytest.mark.parametrize("severity", [Severity.MEDIUM, Severity.LOW, Severity.UNKNOWN])
-def test_c4_fails_on_lower_or_unknown_severity(severity: Severity) -> None:
-    results = checks([finding(severity, fixed=("1.0.1",))])
-
-    assert results["C4"].status is CheckStatus.FAIL
-    assert results["C3"].status is CheckStatus.PASS
-    assert verdict(results.values()) is Verdict.ACTION_NEEDED
-
-
-def test_c4_includes_serious_finding_without_fix() -> None:
-    # Without the widened C4 this project would be READY despite a known critical issue.
-    results = checks([finding(Severity.CRITICAL)])
-
-    assert results["C4"].status is CheckStatus.FAIL
-    assert results["C4"].details == (
-        "1 remaining vulnerability: 1 critical or high with no fix available yet."
-    )
-    assert verdict(results.values()) is Verdict.ACTION_NEEDED
-
-
-def test_c4_details_list_each_group() -> None:
-    findings = [
-        finding(Severity.MEDIUM),
-        finding(Severity.MEDIUM),
-        finding(Severity.LOW),
-        finding(Severity.UNKNOWN),
-        finding(Severity.HIGH),
-        finding(Severity.HIGH, fixed=("2.0.0",)),  # fixable: counted by C3, not C4
-    ]
-
-    assert checks(findings)["C4"].details == (
-        "5 remaining vulnerabilities: 2 medium, 1 low, 1 of unknown severity, "
-        "1 critical or high with no fix available yet."
-    )
-
-
-def test_c4_not_checked_when_data_incomplete() -> None:
-    assert checks(complete=False)["C4"].status is CheckStatus.NOT_CHECKED
-
-
-# --- C5 Pinned versions ---
-
-
-def test_c5_fails_on_unpinned_python_dependencies() -> None:
-    unpinned = [
-        Component("flask", None, Ecosystem.PYPI, is_direct=True),
-        Component("numpy", None, Ecosystem.PYPI, is_direct=True),
-    ]
-    results = checks(components=[PINNED, *unpinned])
-
-    assert results["C5"].status is CheckStatus.FAIL
-    assert results["C5"].details == (
-        "2 Python dependencies not pinned, so the installed versions cannot be verified: "
-        "flask, numpy."
-    )
-    assert verdict(results.values()) is Verdict.ACTION_NEEDED
-
-
-def test_c5_with_one_unpinned_dependency_is_singular() -> None:
-    flask = Component("flask", None, Ecosystem.PYPI, is_direct=True)
-
-    assert checks(components=[PINNED, flask])["C5"].details == (
-        "1 Python dependency not pinned, so the installed version cannot be verified: flask."
-    )
-
-
-def test_c5_without_python_dependencies_says_so() -> None:
-    npm = Component("lodash", "4.17.21", Ecosystem.NPM, is_direct=True)
-
-    result = checks(components=[npm])["C5"]
-
-    assert result.status is CheckStatus.PASS
-    assert result.details == "No Python dependencies; npm lockfiles always pin exact versions."
-
-
-def test_c5_without_any_dependencies() -> None:
-    assert checks(components=[])["C5"].details == "No dependencies were found."
-
-
-def test_c5_counts_pinned_python_dependencies() -> None:
-    other = Component("flask", "3.0.0", Ecosystem.PYPI, is_direct=True)
-    npm = Component("lodash", "4.17.21", Ecosystem.NPM, is_direct=True)
-
-    assert checks()["C5"].details == "The only Python dependency is pinned."
-    assert checks(components=[PINNED, other, npm])["C5"].details == (
-        "All 2 Python dependencies are pinned."
-    )
-
-
-# --- Verdict ---
-
-
-def test_failed_osv_lookup_without_findings_is_action_needed_not_ready() -> None:
-    # The OSV lookup failed and found nothing: "no findings" must not read as "no problems".
-    results = checks([], complete=False)
-
-    assert status(results) == {
-        "C1": "PASS",
-        "C2": "NOT CHECKED",
-        "C3": "NOT CHECKED",
-        "C4": "NOT CHECKED",
-        "C5": "PASS",
-    }
-    assert verdict(results.values()) is Verdict.ACTION_NEEDED
-
-
-def test_missing_kev_list_alone_gives_action_needed() -> None:
-    results = checks(kev=KevCatalog(frozenset(), error="down"))
-
-    assert verdict(results.values()) is Verdict.ACTION_NEEDED
-
-
-def test_blocking_failure_wins_over_not_checked() -> None:
-    results = checks([finding(Severity.HIGH, fixed=("1.0.1",))], complete=False)
-
-    assert verdict(results.values()) is Verdict.NOT_READY
-
-
-# --- End to end on recorded data ---
+    assert results["C5"].details == "The only Python dependency is pinned."
+
+
+# Each case: the inputs, the five statuses, the verdict, and (check, expected details).
+CASES = {
+    "SBOM schema problems block": (
+        {"sbom_problems": ("bomFormat: 'SPDX' is not one of ['CycloneDX']", "x: y")},
+        "FAIL PASS PASS PASS PASS",
+        Verdict.NOT_READY,
+        ("C1", "with 2 problems. First: bomFormat:"),
+    ),
+    "parse warnings are mentioned without failing": (
+        {"parse_warnings": 2},
+        "PASS PASS PASS PASS PASS",
+        Verdict.READY,
+        ("C1", "Some input was skipped (2 parse warnings); see the parse warnings."),
+    ),
+    "a KEV finding blocks": (
+        {"findings": [finding(Severity.LOW, in_kev=True)], "kev": KEV},
+        "PASS FAIL PASS FAIL PASS",
+        Verdict.NOT_READY,
+        ("C2", "1 vulnerability on the CISA KEV list: SYNTHETIC-1 in demo-pkg 1.0.0."),
+    ),
+    "C2 names at most three findings": (
+        {"findings": [finding(Severity.LOW, in_kev=True, advisory_id=f"S-{i}") for i in range(5)]},
+        "PASS FAIL PASS FAIL PASS",
+        Verdict.NOT_READY,
+        ("C2", "S-2 in demo-pkg 1.0.0 and 2 more."),
+    ),
+    "a missing KEV list alone gives ACTION NEEDED": (
+        {"kev": KEV_DOWN},
+        "PASS NOT CHECKED PASS PASS PASS",
+        Verdict.ACTION_NEEDED,
+        ("C2", "The CISA KEV list could not be loaded."),
+    ),
+    "a failed lookup without findings is not READY": (
+        {"complete": False},
+        "PASS NOT CHECKED NOT CHECKED NOT CHECKED PASS",
+        Verdict.ACTION_NEEDED,
+        ("C5", "The only Python dependency is pinned."),
+    ),
+    "a KEV finding fails even when data is incomplete": (
+        {"findings": [finding(Severity.HIGH, in_kev=True)], "complete": False},
+        "PASS FAIL NOT CHECKED FAIL PASS",
+        Verdict.NOT_READY,
+        ("C2", "1 vulnerability on the CISA KEV list"),
+    ),
+    "a blocking failure wins over NOT CHECKED": (
+        {"findings": [finding(Severity.HIGH, fixed=("1.0.1",))], "complete": False},
+        "PASS NOT CHECKED FAIL NOT CHECKED PASS",
+        Verdict.NOT_READY,
+        ("C3", "1 critical or high vulnerability with a fixed version available:"),
+    ),
+    "a fixable critical finding blocks": (
+        {"findings": [finding(Severity.CRITICAL, fixed=("1.0.1",))]},
+        "PASS PASS FAIL PASS PASS",
+        Verdict.NOT_READY,
+        ("C3", "1 critical or high vulnerability with a fixed version available:"),
+    ),
+    "a fixable high finding blocks": (
+        {"findings": [finding(Severity.HIGH, fixed=("1.0.1",))]},
+        "PASS PASS FAIL PASS PASS",
+        Verdict.NOT_READY,
+        ("C3", "1 critical or high vulnerability with a fixed version available:"),
+    ),
+    "a fix on an older release line is no fix": (
+        {"findings": [finding(Severity.HIGH, fixed=("0.9.5",))]},
+        "PASS PASS PASS FAIL PASS",
+        Verdict.ACTION_NEEDED,
+        ("C4", "1 remaining vulnerability: 1 critical or high with no fix available yet."),
+    ),
+    "C4 covers medium findings": (
+        {"findings": [finding(Severity.MEDIUM, fixed=("1.0.1",))]},
+        "PASS PASS PASS FAIL PASS",
+        Verdict.ACTION_NEEDED,
+        ("C4", "1 remaining vulnerability: 1 medium."),
+    ),
+    "C4 covers low findings": (
+        {"findings": [finding(Severity.LOW)]},
+        "PASS PASS PASS FAIL PASS",
+        Verdict.ACTION_NEEDED,
+        ("C4", "1 remaining vulnerability: 1 low."),
+    ),
+    "C4 lists each group": (
+        {
+            "findings": [
+                finding(Severity.MEDIUM),
+                finding(Severity.MEDIUM),
+                finding(Severity.LOW),
+                finding(Severity.UNKNOWN),
+                finding(Severity.HIGH),
+                finding(Severity.HIGH, fixed=("2.0.0",)),  # fixable: C3, not C4
+            ]
+        },
+        "PASS PASS FAIL FAIL PASS",
+        Verdict.NOT_READY,
+        (
+            "C4",
+            "5 remaining vulnerabilities: 2 medium, 1 low, 1 of unknown severity, "
+            "1 critical or high with no fix available yet.",
+        ),
+    ),
+    "unpinned Python dependencies": (
+        {"components": [PINNED, FLASK, NUMPY]},
+        "PASS PASS PASS PASS FAIL",
+        Verdict.ACTION_NEEDED,
+        (
+            "C5",
+            "2 Python dependencies not pinned, so the installed versions cannot be verified: "
+            "flask, numpy.",
+        ),
+    ),
+    "one unpinned dependency": (
+        {"components": [PINNED, FLASK]},
+        "PASS PASS PASS PASS FAIL",
+        Verdict.ACTION_NEEDED,
+        (
+            "C5",
+            "1 Python dependency not pinned, so the installed version cannot be verified: flask.",
+        ),
+    ),
+    "only npm dependencies": (
+        {"components": [LODASH]},
+        "PASS PASS PASS PASS PASS",
+        Verdict.READY,
+        ("C5", "No Python dependencies; npm lockfiles always pin exact versions."),
+    ),
+    "no dependencies": (
+        {"components": []},
+        "PASS PASS PASS PASS PASS",
+        Verdict.READY,
+        ("C5", "No dependencies were found."),
+    ),
+    "all pinned": (
+        {"components": [PINNED, Component("flask", "3.0.0", Ecosystem.PYPI, True), LODASH]},
+        "PASS PASS PASS PASS PASS",
+        Verdict.READY,
+        ("C5", "All 2 Python dependencies are pinned."),
+    ),
+    "a malicious package blocks, with or without a fix (D30)": (
+        {"findings": [malicious()]},
+        "PASS PASS FAIL PASS PASS",
+        Verdict.NOT_READY,
+        (
+            "C3",
+            "1 malicious package release, to remove or replace: MAL-2023-462 in fsevents 1.2.9.",
+        ),
+    ),
+    "C3 names malicious packages and fixable serious findings": (
+        {"findings": [malicious(fixed=("1.2.11",)), finding(Severity.HIGH, fixed=("2.0.0",))]},
+        "PASS PASS FAIL PASS PASS",
+        Verdict.NOT_READY,
+        (
+            "C3",
+            "1 malicious package release, to remove or replace: MAL-2023-462 in fsevents 1.2.9. "
+            "1 critical or high vulnerability with a fixed version available: "
+            "SYNTHETIC-1 in demo-pkg 1.0.0.",
+        ),
+    ),
+    "C4 leaves malicious packages to C3": (
+        {"findings": [malicious(), finding(Severity.UNKNOWN)]},
+        "PASS PASS FAIL FAIL PASS",
+        Verdict.NOT_READY,
+        ("C4", "1 remaining vulnerability: 1 of unknown severity."),
+    ),
+}
+
+
+@pytest.mark.parametrize(("inputs", "expected", "result", "details"), CASES.values(), ids=CASES)
+def test_checks_and_verdict(
+    inputs: dict, expected: str, result: Verdict, details: tuple[str, str]
+) -> None:
+    results = checks(**inputs)
+    check_id, text = details
+
+    assert statuses(results) == expected
+    assert verdict(results.values()) is result
+    assert text in results[check_id].details
 
 
 def test_recorded_systeminformation_is_not_ready() -> None:
@@ -310,51 +285,5 @@ def test_recorded_systeminformation_is_not_ready() -> None:
     assert results["C2"].details.startswith(
         "1 vulnerability on the CISA KEV list: GHSA-2m8v-572m-ff2v in systeminformation 5.3.0"
     )
-    assert results["C3"].status is CheckStatus.FAIL
+    assert statuses(results) == "PASS FAIL FAIL FAIL PASS"
     assert verdict(results.values()) is Verdict.NOT_READY
-
-
-# --- Malicious packages (decision D30) ---
-
-
-def malicious(fixed: tuple[str, ...] = ()) -> Finding:
-    vulnerability = Vulnerability(
-        "MAL-2023-462", ("GHSA-xv2f-5jw4-v95m",), "Malicious code in fsevents",
-        Severity.UNKNOWN, None, fixed, (),
-    )  # fmt: skip
-    return Finding(Component("fsevents", "1.2.9", Ecosystem.NPM, is_direct=False), vulnerability)
-
-
-def test_a_malicious_package_without_a_fix_fails_c3_and_is_not_ready() -> None:
-    results = checks([malicious()])
-
-    assert status(results) == {
-        "C1": "PASS", "C2": "PASS", "C3": "FAIL", "C4": "PASS", "C5": "PASS"
-    }  # fmt: skip
-    assert results["C3"].details == (
-        "1 malicious package release, to remove or replace: MAL-2023-462 in fsevents 1.2.9."
-    )
-    assert verdict(results.values()) is Verdict.NOT_READY
-
-
-def test_c3_names_malicious_packages_and_fixable_serious_findings() -> None:
-    results = checks([malicious(fixed=("1.2.11",)), finding(Severity.HIGH, fixed=("2.0.0",))])
-
-    assert results["C3"].details == (
-        "1 malicious package release, to remove or replace: MAL-2023-462 in fsevents 1.2.9. "
-        "1 critical or high vulnerability with a fixed version available: "
-        "SYNTHETIC-1 in demo-pkg 1.0.0."
-    )
-
-
-def test_c4_leaves_malicious_packages_to_c3() -> None:
-    results = checks([malicious(), finding(Severity.UNKNOWN)])
-
-    assert results["C4"].details == "1 remaining vulnerability: 1 of unknown severity."
-
-
-def test_c3_pass_mentions_malicious_packages() -> None:
-    assert checks()["C3"].details == (
-        "No malicious package, and no critical or high vulnerability with a fixed version "
-        "available."
-    )
