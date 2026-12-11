@@ -1,8 +1,7 @@
 """Run one scan: find inputs, parse, build the SBOM, look up vulnerabilities, check, decide.
 
-The HTTP client and the cache are passed in, so the whole pipeline runs offline in tests.
-This module only passes the client on: all requests are made by osv_client.py and kev.py.
-See docs/decisions.md D23.
+The client and the cache are passed in (decision D23), so tests run the pipeline offline;
+the requests themselves are made by osv_client.py and kev.py.
 """
 
 import time

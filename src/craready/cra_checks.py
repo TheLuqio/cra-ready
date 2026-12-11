@@ -1,8 +1,6 @@
-"""CRA readiness checks C1-C5 and the verdict. Pure: no network, no files.
+"""CRA readiness checks C1-C5 and the verdict (decisions D21, D22, D30). Pure.
 
-Titles and obligation themes use the wording of the specification, section 4. The checks
-state what the tool tested, not whether a product complies. See docs/decisions.md D21,
-D22 and D30.
+The checks state what the tool tested, not whether a product complies.
 """
 
 from collections.abc import Iterable, Sequence

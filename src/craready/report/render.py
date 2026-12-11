@@ -5,7 +5,7 @@ See docs/decisions.md D25.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -57,7 +57,7 @@ def report_data(result: ScanResult, fail_on: Severity | None = None) -> dict[str
         "report_format": REPORT_FORMAT,
         "tool": {"name": TOOL_NAME, "version": result.provenance.tool_version},
         "project": result.project_name,
-        "scanned_at": _utc(result.scanned_at),
+        "scanned_at": result.scanned_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "verdict": result.verdict.value,
         "complete": result.is_complete,
         "disclaimer": DISCLAIMER,
@@ -220,10 +220,6 @@ def cache_summary(provenance: Provenance) -> str:
 # --- Helpers ---
 
 
-def _utc(moment: datetime) -> str:
-    return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _plural(number: int, singular: str, plural: str) -> str:
     return f"{number} {singular if number == 1 else plural}"
 
@@ -237,7 +233,8 @@ def reference_links(urls: list[str]) -> dict[str, Any]:
     """The HTML report's links for one finding: at most two web links, the most useful
     kinds first, each with a short label, plus how many more the JSON report has."""
     links = [{"label": _link_label(url), "url": url} for url in dict.fromkeys(web_links(urls))]
-    links.sort(key=lambda link: _label_rank(link["label"]))  # stable: keeps OSV's order
+    rank = {label: index for index, label in enumerate(_LABEL_ORDER)}
+    links.sort(key=lambda link: rank.get(link["label"], len(rank)))  # stable: keeps OSV's order
     shown = links[:HTML_LINKS_PER_FINDING]
     return {"shown": shown, "more": len(links) - len(shown)}
 
@@ -257,10 +254,6 @@ def _link_label(url: str) -> str:
         if "/commit/" in path:
             return "Commit"
     return host.removeprefix("www.")
-
-
-def _label_rank(label: str) -> int:
-    return _LABEL_ORDER.index(label) if label in _LABEL_ORDER else len(_LABEL_ORDER)
 
 
 def web_links(urls: list[str]) -> list[str]:
