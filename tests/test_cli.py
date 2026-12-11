@@ -264,20 +264,14 @@ def malicious_result() -> ScanResult:
 
 @pytest.mark.parametrize(
     ("result", "threshold", "code"),
-    [
+    [  # which findings fail is tested in test_scoring.py; here, how that becomes a code
         (synthetic(Severity.CRITICAL), None, 0),
         (synthetic(Severity.CRITICAL), Severity.HIGH, 1),
         (synthetic(Severity.MEDIUM), Severity.HIGH, 0),
-        (synthetic(Severity.LOW, kev=True), Severity.CRITICAL, 1),
-        (synthetic(Severity.UNKNOWN), Severity.MEDIUM, 1),
-        (synthetic(Severity.UNKNOWN), Severity.HIGH, 0),
         (synthetic(errors=("OSV down",)), Severity.HIGH, 3),
         (synthetic(errors=("OSV down",)), None, 0),
         (synthetic(Severity.HIGH, errors=("OSV down",)), Severity.HIGH, 1),
         (malicious_result(), Severity.CRITICAL, 1),
-        (malicious_result(), Severity.HIGH, 1),
-        (malicious_result(), Severity.MEDIUM, 1),
-        (malicious_result(), None, 0),
     ],
 )
 def test_exit_code(result: ScanResult, threshold: Severity | None, code: int) -> None:

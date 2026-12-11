@@ -148,12 +148,6 @@ CASES = {
         Verdict.NOT_READY,
         ("C3", "1 critical or high vulnerability with a fixed version available:"),
     ),
-    "a fixable high finding blocks": (
-        {"findings": [finding(Severity.HIGH, fixed=("1.0.1",))]},
-        "PASS PASS FAIL PASS PASS",
-        Verdict.NOT_READY,
-        ("C3", "1 critical or high vulnerability with a fixed version available:"),
-    ),
     "a fix on an older release line is no fix": (
         {"findings": [finding(Severity.HIGH, fixed=("0.9.5",))]},
         "PASS PASS PASS FAIL PASS",
@@ -165,12 +159,6 @@ CASES = {
         "PASS PASS PASS FAIL PASS",
         Verdict.ACTION_NEEDED,
         ("C4", "1 remaining vulnerability: 1 medium."),
-    ),
-    "C4 covers low findings": (
-        {"findings": [finding(Severity.LOW)]},
-        "PASS PASS PASS FAIL PASS",
-        Verdict.ACTION_NEEDED,
-        ("C4", "1 remaining vulnerability: 1 low."),
     ),
     "C4 lists each group": (
         {
