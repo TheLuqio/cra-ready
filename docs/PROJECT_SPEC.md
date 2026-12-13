@@ -56,6 +56,16 @@ A command-line tool that scans a project's dependency files and produces:
 - Container image scanning
 - Automatic fixes or pull requests
 - Legal advice: the report states what the tool checked, not whether a product is compliant
+- Follow `-r` / `--requirement` includes in `requirements.txt` (D8)
+- Add the dependency graph (which package depends on which) to the SBOM (D10)
+- "What to fix first": also suggest the best upgrade that stays on the current major
+  version (for urllib3 1.26.4 the best is 2.8.0, which fixes all 11 findings; staying on
+  1.26 fixes 4 of them)
+- Let Dependabot keep the pinned GitHub Actions up to date (D28)
+- Fetch advisory details in parallel or in bulk: a cold scan sends one request per
+  advisory (see `docs/evaluation.md`)
+- Report the vue-i18n range error found in the evaluation (GHSA-mp7h-j8pr-w35w) to the
+  GitHub Advisory Database (see `docs/evaluation.md`)
 
 ## 4. CRA readiness checks
 
