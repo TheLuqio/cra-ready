@@ -147,8 +147,9 @@ warning. The reasons are in decisions D20, D27 and D30.
 [`examples/github-action-gate.yml`](examples/github-action-gate.yml) is a GitHub Actions
 workflow for another project: it installs CRA Ready, runs
 `craready scan . --fail-on high`, and uploads the report and the SBOM as an artifact even
-when the gate fails. Replace `COMMIT_SHA` in its install step with a commit of this
-repository that you have reviewed. The example has not yet been run in another project.
+when the gate fails. Its install step is pinned to the commit of release v0.1.0
+(`b65e0af`); to use another version, pin a commit of this repository that you have
+reviewed. The example has not yet been run in another project.
 
 ## The report
 

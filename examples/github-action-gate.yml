@@ -32,8 +32,8 @@ jobs:
           python-version: "3.13"
 
       - name: Install CRA Ready
-        # Adjust: replace COMMIT_SHA with a commit of CRA Ready you have reviewed.
-        run: python -m pip install "craready @ git+https://github.com/TheLuqio/cra-ready@COMMIT_SHA"
+        # v0.1.0. Adjust: pin a commit of CRA Ready you have reviewed.
+        run: python -m pip install "craready @ git+https://github.com/TheLuqio/cra-ready@b65e0af85db3908fd8f6833ea487e3c6f8433100"
 
       - name: Scan dependencies
         # Adjust: the folder with requirements.txt or package-lock.json, and the threshold.
