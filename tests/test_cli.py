@@ -65,7 +65,7 @@ def test_html_scan_writes_valid_files(internet: FakeInternet, tmp_path: Path) ->
     assert "Verdict: NOT READY" in (out / "report.html").read_text(encoding="utf-8")
     assert not (out / "report.json").exists()
     for name in ("sbom.cdx.json", "report.html"):
-        assert b"\r\n" not in (out / name).read_bytes()  # LF line endings
+        assert b"\r\n" not in (out / name).read_bytes()
 
 
 def test_json_scan_and_the_cache(internet: FakeInternet, tmp_path: Path) -> None:
@@ -212,7 +212,7 @@ def test_damaged_cache_falls_back_to_memory_with_a_notice(
     report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
     assert report["verdict"] == "READY"  # the scan itself is complete
     assert report["notices"][0].startswith(f"The cache file {damaged} could not be used")
-    assert damaged.read_bytes() == b"not a database " * 100  # left untouched
+    assert damaged.read_bytes() == b"not a database " * 100
 
 
 def test_help_lists_every_exit_code() -> None:

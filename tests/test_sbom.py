@@ -49,7 +49,7 @@ def test_exact_document_for_one_component() -> None:
             }
         ],
     }
-    assert sbom_for([requests]) == sbom_for([requests])  # same input, same output
+    assert sbom_for([requests]) == sbom_for([requests])
 
 
 def test_component_entries() -> None:

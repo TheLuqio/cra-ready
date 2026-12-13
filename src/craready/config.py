@@ -48,9 +48,9 @@ PREFERRED_ADVISORY_PREFIXES = ("GHSA-",)
 # --- Command line (decision D27) ---
 
 SBOM_FILE_NAME = "sbom.cdx.json"
-REPORT_FILE_STEM = "report"  # report.html or report.json
+REPORT_FILE_STEM = "report"
 
 EXIT_OK = 0  # scan finished; no --fail-on, or nothing meets it
-EXIT_FAIL_ON = 1  # --fail-on triggered
+EXIT_FAIL_ON = 1
 EXIT_INVALID_INPUT = 2  # bad arguments, or an input that cannot be scanned or written
 EXIT_INCOMPLETE = 3  # --fail-on given and the scan is incomplete
