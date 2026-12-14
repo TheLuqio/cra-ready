@@ -169,7 +169,7 @@ package is 100%.
   code.
 - **Architecture.** `test_architecture.py` checks the layer rule and the network rule by
   reading the imports of every module.
-- **CI.** GitHub Actions runs ruff and the tests on Python 3.11, 3.12 and 3.13, with every
+- **CI.** GitHub Actions runs ruff and the tests on Python 3.11 to 3.14, with every
   action pinned by commit SHA (D28).
 - **Evaluation.** `scripts/evaluate.py` and `scripts/comparison.py` scan nine real projects
   and compare the findings with pip-audit and npm audit; they are not part of the package.

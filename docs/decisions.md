@@ -212,7 +212,7 @@ One short entry per decision: what was decided, why, and what else was considere
 
 ## D28. GitHub Actions: CI and an example gate, with actions pinned by commit SHA
 
-- **Decision:** CI runs ruff and pytest on Python 3.11 to 3.13; an example gate runs `craready
+- **Decision:** CI runs ruff and pytest on Python 3.11 to 3.14; an example gate runs `craready
   scan . --fail-on high`. Actions are pinned by commit SHA, the token is read-only, and
   checkout keeps no credentials. The pins and the permissions are checked by review, not by a test.
 - **Reason:** a tag can move to other code, a SHA cannot.
